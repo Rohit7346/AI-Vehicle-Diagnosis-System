@@ -1,0 +1,5 @@
+class_id,class_name,train_images,train_boxes,val_images,val_boxes,test_images,test_boxes,total_images,total_boxes
+0,engine_bay,129,129,34,34,16,16,179,179
+1,battery,299,299,89,89,39,39,427,427
+2,coolant_reservoir,135,136,35,37,20,20,190,193
+3,fuse_box,136,136,35,35,16,16,187,187

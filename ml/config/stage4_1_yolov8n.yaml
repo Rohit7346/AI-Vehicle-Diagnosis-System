@@ -1,0 +1,49 @@
+# ==============================================================================
+# Stage 4.1 Training Configuration: YOLOv8 Nano Four-Class Component Detector
+# Target Dataset : data/processed/stage4_0_four_class/data.yaml
+# Target Hardware: NVIDIA GeForce RTX 3050 Laptop GPU (4 GB VRAM)
+# ==============================================================================
+
+# Dataset & Model Architecture
+data: data/processed/stage4_0_four_class/data.yaml
+model: yolov8n.pt
+pretrained: true
+task: detect
+
+# Compute, Memory Safety & Reproducibility
+device: "0"                          # Target CUDA GPU 0 (requires CUDA-enabled PyTorch)
+imgsz: 640                           # Input resolution (640x640)
+epochs: 100                          # Initial training epochs
+batch: 4                             # Conservative batch size for 4 GB VRAM + multi-class mosaic headroom
+workers: 0                           # Main-process data loading for Windows stability
+amp: true                            # Automatic Mixed Precision (FP16 on CUDA)
+seed: 42                             # Global RNG seed
+deterministic: true                  # Deterministic CUDA / cuDNN operations
+
+# Optimizer & Schedule
+optimizer: AdamW
+lr0: 0.001
+lrf: 0.01
+weight_decay: 0.0005
+warmup_epochs: 3.0
+patience: 25
+
+# Data Augmentation
+hsv_h: 0.015
+hsv_s: 0.7
+hsv_v: 0.4
+degrees: 10.0
+translate: 0.1
+scale: 0.5
+fliplr: 0.5
+mosaic: 1.0
+close_mosaic: 10
+
+# Checkpoints, Evaluation Curves & Output Location
+project: runs/detect
+name: stage4_1_yolov8n
+save: true                           # Saves weights/best.pt and weights/last.pt
+save_period: 10                      # Periodic checkpoint every 10 epochs
+val: true                            # Validate every epoch
+plots: true                          # Generate PR, F1, confusion matrix, and training loss curves
+verbose: true

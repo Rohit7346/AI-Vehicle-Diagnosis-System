@@ -1,0 +1,10 @@
+path: .
+train: train/images
+val: val/images
+test: test/images
+nc: 4
+names:
+  0: engine_bay
+  1: battery
+  2: coolant_reservoir
+  3: fuse_box

@@ -33,6 +33,8 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 !data/processed/README.md
+!data/processed/stage4_0_four_class/
+data/stage4_new_components/
 data/cleaned/*
 !data/cleaned/.gitkeep
 data/annotations/train/*

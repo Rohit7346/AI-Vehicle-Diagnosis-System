@@ -1,0 +1,4 @@
+split,images,image_pct,labels,total_boxes,multi_class_images,empty_labels,cls0_eb,cls1_bat,cls2_cool,cls3_fb
+train,507,70.12,507,700,192,0,129,299,136,136
+val,145,20.06,145,195,48,0,34,89,37,35
+test,71,9.82,71,91,21,1,16,39,20,16

@@ -1,0 +1,6 @@
+# Git LFS tracking for Stage 4.0 Integrated Dataset images and visual previews
+data/processed/stage4_0_four_class/**/*.jpg filter=lfs diff=lfs merge=lfs -text
+data/processed/stage4_0_four_class/**/*.jpeg filter=lfs diff=lfs merge=lfs -text
+data/processed/stage4_0_four_class/**/*.png filter=lfs diff=lfs merge=lfs -text
+data/processed/stage4_0_four_class/**/*.webp filter=lfs diff=lfs merge=lfs -text
+data/processed/stage4_0_four_class/**/*.bmp filter=lfs diff=lfs merge=lfs -text
