@@ -3,7 +3,12 @@ import { Activity, ShieldCheck, Cpu } from 'lucide-react';
 
 export default function Navbar({ systemHealth }) {
   const isHealthy = systemHealth?.status === 'healthy';
-  const pipelineReady = systemHealth?.models?.pipeline_ready;
+  const pipelineReady = Boolean(
+    systemHealth?.models?.two_stage_battery_ready ||
+      (systemHealth?.models?.component_detector?.loaded &&
+        systemHealth?.models?.battery_defect_detector?.loaded) ||
+      systemHealth?.models?.pipeline_ready,
+  );
 
   return (
     <header className="h-16 bg-slate-900 border-b border-slate-800 flex items-center justify-between px-6 sticky top-0 z-50">

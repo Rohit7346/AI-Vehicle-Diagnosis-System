@@ -13,6 +13,15 @@ from .component_detection import (
     ComponentDetectionResponse,
 )
 
+from .vehicle_inspection import (
+    BatteryCropMetadata,
+    DetectedDefectItem,
+    InferenceStatusInfo,
+    InspectedComponentItem,
+    InspectionSummary,
+    VehicleInspectionResponse,
+)
+
 __all__ = [
     "HealthCheckResponse",
     "DiagnosisErrorResponse",

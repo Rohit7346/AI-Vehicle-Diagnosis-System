@@ -8,9 +8,11 @@ import sys
 from PIL import Image
 
 from backend.app.core.config import settings
+from backend.app.services.vehicle_inspection_service import vehicle_inspection_service
 from ml.inference.engine import DiagnosticInferenceEngine
 from ml.inference.schemas import DiagnosticReport
 from ml.models.base_model import ModelWeightsNotFoundError
+from ml.models.component_detector import ComponentDetector
 
 
 class DiagnosisService:
@@ -33,21 +35,24 @@ class DiagnosisService:
         return self._engine
 
     def get_system_health(self) -> Dict[str, object]:
-        """Collects health and model readiness metrics."""
+        """Collects health and model readiness metrics without exposing internal host paths."""
         import platform
 
         try:
             import torch
+
             cuda_avail = torch.cuda.is_available()
         except ImportError:
             cuda_avail = False
 
-        # Ensure upload directory exists and is writable
         upload_path = Path(settings.UPLOAD_DIR)
         upload_path.mkdir(parents=True, exist_ok=True)
         writable = upload_path.exists() and upload_path.is_dir()
 
-        model_status = self.engine.get_status()
+        legacy_status = self.engine.get_status()
+        inspection_status = vehicle_inspection_service.get_status()
+        comp_info = inspection_status["component_detector"]
+        bat_def_info = inspection_status["battery_defect_detector"]
 
         return {
             "status": "healthy",
@@ -56,10 +61,33 @@ class DiagnosisService:
             "system": {
                 "python_version": platform.python_version(),
                 "cuda_available": cuda_avail,
-                "device": settings.DEVICE,
+                "device": ComponentDetector._resolve_device(settings.DEVICE),
                 "upload_dir_writable": writable,
             },
-            "models": model_status,
+            "models": {
+                "component_detector": {
+                    "loaded": comp_info["loaded"],
+                    "weights_exist_on_disk": comp_info["weights_exist_on_disk"],
+                    "model_name": comp_info["model_name"],
+                    "version": comp_info["version"],
+                    "classes": comp_info["classes"],
+                },
+                "battery_defect_detector": {
+                    "loaded": bat_def_info["loaded"],
+                    "weights_exist_on_disk": bat_def_info["weights_exist_on_disk"],
+                    "model_name": bat_def_info["model_name"],
+                    "version": bat_def_info["version"],
+                    "classes": bat_def_info["classes"],
+                    "operating_config": bat_def_info["operating_config"],
+                },
+                "fault_detector": {
+                    "loaded": legacy_status["fault_detector"]["loaded"],
+                    "weights_exist_on_disk": legacy_status["fault_detector"]["weights_exist_on_disk"],
+                },
+                "device": ComponentDetector._resolve_device(settings.DEVICE),
+                "pipeline_ready": bool(legacy_status["pipeline_ready"]),
+                "two_stage_battery_ready": bool(inspection_status["ready"]),
+            },
         }
 
     def process_image_diagnosis(

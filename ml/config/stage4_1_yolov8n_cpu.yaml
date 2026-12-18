@@ -1,0 +1,52 @@
+# ==============================================================================
+# Stage 4.1 CPU Training Configuration: YOLOv8 Nano Four-Class Component Detector
+# Target Dataset : data/processed/stage4_0_four_class/data.yaml
+# Target Hardware: Intel Core Ultra 5 235 (14 Logical CPUs, 15.46 GB RAM, CPU-only)
+# ==============================================================================
+
+# Dataset & Model Architecture
+data: data/processed/stage4_0_four_class/data.yaml
+model: yolov8n.pt
+pretrained: true
+task: detect
+
+# CPU Compute, Memory Safety & Reproducibility
+device: cpu                          # Explicit CPU-only execution (no CUDA)
+imgsz: 640                           # Input resolution (640x640)
+epochs: 100                          # Maximum training epochs
+batch: 2                             # Adjusted from 4 -> 2 after benchmark (846 MB RSS vs 1275 MB; ~1.06 min/epoch train)
+workers: 0                           # Single-process loading for Windows stability & low RAM overhead
+cpu_threads: 8                       # Cap PyTorch intra-op threads (leaves 6/14 cores for OS responsiveness)
+amp: false                           # Disabled on CPU (no FP16 CUDA AMP)
+amp_verify_before_enable: false
+cache: false                         # Do not cache 723 images in RAM (~2 GB free RAM limit)
+seed: 42                             # Global RNG seed
+deterministic: true                  # Deterministic operator behavior
+
+# Optimizer & Schedule
+optimizer: AdamW
+lr0: 0.001
+lrf: 0.01
+weight_decay: 0.0005
+warmup_epochs: 3.0
+patience: 20
+
+# Data Augmentation
+hsv_h: 0.015
+hsv_s: 0.7
+hsv_v: 0.4
+degrees: 10.0
+translate: 0.1
+scale: 0.5
+fliplr: 0.5
+mosaic: 1.0
+close_mosaic: 10
+
+# Checkpoints, Evaluation Curves & Output Location
+project: runs/detect
+name: stage4_1_yolov8n_cpu
+save: true                           # Saves weights/best.pt and weights/last.pt
+save_period: 10                      # Periodic checkpoint every 10 epochs
+val: true                            # Validate every epoch
+plots: true                          # Generate training curves & confusion matrix
+verbose: true

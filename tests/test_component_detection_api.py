@@ -18,7 +18,7 @@ from ml.models.component_detector import ComponentDetector
 
 client = TestClient(app)
 
-TEST_IMAGE_PATH = Path("data/processed/stage3_0_three_class/images/test/04312000010000001448_17_jpg.rf.655aaf1f7fd63c6d611ada7ae074db29.jpg")
+TEST_IMAGE_PATH = Path("data/processed/stage4_0_four_class/test/images/s4_bat_0149.jpg")
 
 
 def _generate_synthetic_image(width=640, height=480, format="JPEG") -> bytes:
@@ -40,12 +40,17 @@ def test_detect_status_endpoint():
     assert data["weights_exist_on_disk"] is True
     assert data["loaded"] is True
     assert "classes" in data
-    assert data["classes"] == {"0": "engine_bay", "1": "battery", "2": "radiator"}
+    assert data["classes"] == {
+        "0": "engine_bay",
+        "1": "battery",
+        "2": "coolant_reservoir",
+        "3": "fuse_box",
+    }
     assert "class_policies" in data
     assert data["class_policies"]["battery"]["status"] == "enabled"
     assert data["class_policies"]["engine_bay"]["status"] == "enabled"
-    assert data["class_policies"]["radiator"]["status"] == "experimental"
-    assert data["class_policies"]["radiator"]["is_experimental"] is True
+    assert data["class_policies"]["coolant_reservoir"]["status"] == "enabled"
+    assert data["class_policies"]["fuse_box"]["status"] == "enabled"
 
 
 def test_detect_components_synthetic_image():
@@ -72,7 +77,6 @@ def test_detect_components_synthetic_image():
     assert "disclaimer" in data
     assert "mechanical faults" in data["disclaimer"].lower()
     assert "safeguards" in data
-    assert "radiator" in data["safeguards"]
     assert "engine_bay" in data["safeguards"]
 
 
@@ -97,8 +101,8 @@ def test_detect_components_real_test_image():
     # Verify per-detection structure if detections occurred
     for det in data["detections"]:
         assert "component_id" in det
-        assert det["class_id"] in (0, 1, 2)
-        assert det["class_name"] in ("engine_bay", "battery", "radiator")
+        assert det["class_id"] in (0, 1, 2, 3)
+        assert det["class_name"] in ("engine_bay", "battery", "coolant_reservoir", "fuse_box")
         assert 0.0 <= det["confidence"] <= 1.0
 
         # Pixel coordinates
@@ -111,18 +115,8 @@ def test_detect_components_real_test_image():
         assert 0.0 <= bn["x_min"] <= bn["x_max"] <= 1.0
         assert 0.0 <= bn["y_min"] <= bn["y_max"] <= 1.0
 
-        # Class policy safeguards
-        if det["class_name"] == "radiator":
-            assert det["status"] == "experimental"
-            assert det["is_experimental"] is True
-            assert det["warning"] is not None
-        elif det["class_name"] == "engine_bay":
-            assert det["status"] == "enabled"
-            assert det["is_experimental"] is False
-            assert det["warning"] is not None
-        elif det["class_name"] == "battery":
-            assert det["status"] == "enabled"
-            assert det["is_experimental"] is False
+        assert det["status"] == "enabled"
+        assert det["is_experimental"] is False
 
 
 def test_detect_components_confidence_override():

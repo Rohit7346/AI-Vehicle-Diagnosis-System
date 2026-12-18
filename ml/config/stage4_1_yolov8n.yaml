@@ -11,12 +11,13 @@ pretrained: true
 task: detect
 
 # Compute, Memory Safety & Reproducibility
-device: "0"                          # Target CUDA GPU 0 (requires CUDA-enabled PyTorch)
+device: "0"                          # Target CUDA GPU 0 (requires CUDA-enabled PyTorch + torchvision)
 imgsz: 640                           # Input resolution (640x640)
 epochs: 100                          # Initial training epochs
-batch: 4                             # Conservative batch size for 4 GB VRAM + multi-class mosaic headroom
+batch: 2                             # Initial conservative batch size for 4 GB VRAM safety
 workers: 0                           # Main-process data loading for Windows stability
-amp: true                            # Automatic Mixed Precision (FP16 on CUDA)
+amp: false                           # Safe default; enabled ONLY when CUDA AMP compatibility verification passes
+amp_verify_before_enable: true       # Run FP16 autocast + GradScaler + torchvision::nms CUDA probe before enabling AMP
 seed: 42                             # Global RNG seed
 deterministic: true                  # Deterministic CUDA / cuDNN operations
 

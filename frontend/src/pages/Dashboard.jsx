@@ -4,7 +4,7 @@ import SystemStatus from '../components/SystemStatus';
 
 export default function Dashboard({ healthData, onRefresh, setActiveTab }) {
   const compLoaded = healthData?.models?.component_detector?.loaded;
-  const faultLoaded = healthData?.models?.fault_detector?.loaded;
+  const batteryDefectLoaded = healthData?.models?.battery_defect_detector?.loaded;
 
   return (
     <div className="space-y-6">
@@ -23,26 +23,30 @@ export default function Dashboard({ healthData, onRefresh, setActiveTab }) {
             <span className="text-xs font-semibold uppercase tracking-wider">Trained Component Classes</span>
             <Layers className="w-4 h-4 text-blue-400" />
           </div>
-          <div className="text-2xl font-bold text-white">3 Subsystems</div>
-          <p className="text-[11px] text-slate-400 mt-1">Engine Bay, 12V Battery, Radiator (YOLOv8 Nano)</p>
+          <div className="text-2xl font-bold text-white">4 Subsystems</div>
+          <p className="text-[11px] text-slate-400 mt-1">Engine Bay, 12V Battery, Coolant Reservoir, Fuse Box</p>
         </div>
 
         <div className="p-4 bg-slate-800/40 border border-slate-800 rounded-xl">
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Perception Status</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">Model 1 Status</span>
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="text-2xl font-bold text-emerald-400">Component Ready</div>
-          <p className="text-[11px] text-slate-400 mt-1">YOLOv8n-VehicleComponents-3Class deployed</p>
+          <div className={`text-2xl font-bold ${compLoaded ? 'text-emerald-400' : 'text-amber-400'}`}>
+            {compLoaded ? 'Component Ready' : 'Offline'}
+          </div>
+          <p className="text-[11px] text-slate-400 mt-1">Stage 4 YOLOv8n-4Class deployed</p>
         </div>
 
         <div className="p-4 bg-slate-800/40 border border-slate-800 rounded-xl">
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Fault Pipeline</span>
-            <AlertTriangle className="w-4 h-4 text-amber-400" />
+            <span className="text-xs font-semibold uppercase tracking-wider">Model 2 Corrosion</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
           </div>
-          <div className="text-2xl font-bold text-amber-400">Pending Stage 5/6</div>
-          <p className="text-[11px] text-slate-400 mt-1">Defect detector weights in scheduled development</p>
+          <div className={`text-2xl font-bold ${batteryDefectLoaded ? 'text-emerald-400' : 'text-amber-400'}`}>
+            {batteryDefectLoaded ? 'Battery Defect Ready' : 'Pending'}
+          </div>
+          <p className="text-[11px] text-slate-400 mt-1">Stage 5 terminal_corrosion (Conf 0.20, IoU 0.45)</p>
         </div>
       </div>
 
@@ -63,23 +67,23 @@ export default function Dashboard({ healthData, onRefresh, setActiveTab }) {
           </div>
           <h3 className="text-sm font-bold text-white mb-1">Launch Component Detection</h3>
           <p className="text-xs text-slate-400">
-            Real-time localization of engine bay, battery, and radiator with interactive bounding box overlays.
+            Real-time 4-class localization of engine bay, battery, coolant reservoir, and fuse box.
           </p>
         </button>
 
         <button
           onClick={() => setActiveTab('diagnostics')}
-          className="p-5 bg-gradient-to-br from-slate-800/60 to-slate-900/60 border border-slate-700/80 hover:border-slate-500 rounded-xl text-left transition group"
+          className="p-5 bg-gradient-to-br from-emerald-950/40 to-slate-900/60 border border-emerald-800/60 hover:border-emerald-500 rounded-xl text-left transition group"
         >
           <div className="flex items-center justify-between mb-3">
-            <div className="p-2.5 bg-slate-800 text-slate-400 rounded-lg">
+            <div className="p-2.5 bg-emerald-600/20 text-emerald-400 rounded-lg">
               <Stethoscope className="w-5 h-5" />
             </div>
-            <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-slate-300 group-hover:translate-x-1 transition" />
+            <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-emerald-400 group-hover:translate-x-1 transition" />
           </div>
-          <h3 className="text-sm font-bold text-white mb-1">Subsystem Diagnostic Console</h3>
+          <h3 className="text-sm font-bold text-white mb-1">Two-Stage Battery Inspection</h3>
           <p className="text-xs text-slate-400">
-            End-to-end multimodal defect classification pipeline (currently returning 503 until Stage 5/6).
+            Integrated Model 1 component cropping + Model 2 terminal corrosion detection.
           </p>
         </button>
 

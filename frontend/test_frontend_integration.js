@@ -1,19 +1,37 @@
 /**
- * Frontend Integration and API Communication Verification Script.
- * Tests live FastAPI communication, Pydantic schema alignment,
- * SVG coordinate transformations, error parsing, and policy enforcement.
+ * Phase 7 Frontend & Live API Integration Verification Script.
+ * Verifies FastAPI health, 4-class Stage 4 Model 1, 1-class Stage 5 Model 2,
+ * coordinate mapping on real Stage 4 test images, and strict error handling.
  */
 
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import axios from 'axios';
+import FormData from 'form-data';
 
-const BASE_URL = 'http://127.0.0.1:8000/api/v1';
-const TEST_IMAGE_PATH = 'D:/AI-Vehicle-Diagnosis-System/data/processed/stage3_0_three_class/images/test/04312000010000001448_17_jpg.rf.655aaf1f7fd63c6d611ada7ae074db29.jpg';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..');
+
+const BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
+const TEST_ALL_4_IMAGE = path.join(REPO_ROOT, 'data/processed/stage4_0_four_class/test/images/s4_cool_0079.jpg');
+const TEST_BAT_CLEAN = path.join(REPO_ROOT, 'data/processed/stage4_0_four_class/test/images/s4_bat_0149.jpg');
+const TEST_BAT_CORRODED = path.join(REPO_ROOT, 'data/processed/stage4_0_four_class/test/images/s4_bat_0155.jpg');
+const TEST_NO_BATTERY = path.join(REPO_ROOT, 'data/processed/stage4_0_four_class/test/images/s4_cool_0080.jpg');
+
+function buildImageForm(buffer, filename, contentType, extraFields = {}) {
+  const form = new FormData();
+  form.append('file', buffer, { filename, contentType });
+  for (const [key, val] of Object.entries(extraFields)) {
+    form.append(key, String(val));
+  }
+  return form;
+}
 
 async function runTests() {
   console.log('================================================================');
-  console.log('Stage 3.3: Frontend Integration & Live API Communication Test');
+  console.log('Phase 7: Frontend & Two-Stage Live API Integration Verification');
   console.log('================================================================\n');
 
   let passed = 0;
@@ -35,147 +53,172 @@ async function runTests() {
     const healthRes = await axios.get(`${BASE_URL}/health`);
     assert(healthRes.status === 200, 'Health endpoint returns HTTP 200 OK');
     assert(healthRes.data.status === 'healthy', 'Health status is "healthy"');
-    assert(healthRes.data.models.component_detector.loaded === true, 'Component detector weights report loaded: true');
-    assert(healthRes.data.models.fault_detector.loaded === false, 'Fault detector weights report loaded: false (pending Stage 5/6)');
+    assert(healthRes.data.models.component_detector.loaded === true, 'Model 1 component detector loaded: true');
+    assert(
+      healthRes.data.models.battery_defect_detector?.loaded === true,
+      'Model 2 battery defect detector loaded: true',
+    );
+    assert(healthRes.data.models.two_stage_battery_ready === true, 'Two-stage battery pipeline ready: true');
+    assert(!('weights_path' in healthRes.data.models.component_detector), 'Model 1 health omits internal weights_path');
+    assert(
+      !('weights_path' in healthRes.data.models.battery_defect_detector),
+      'Model 2 health omits internal weights_path',
+    );
   } catch (err) {
     assert(false, `Health endpoint failed: ${err.message}`);
   }
 
-  // 2. Component Detector Status Endpoint Test
-  console.log('\n--- 2. Testing GET /api/v1/detect/status ---');
+  // 2. Model 1 Component Status Endpoint Test
+  console.log('\n--- 2. Testing GET /api/v1/detect/status (Stage 4 4-Class) ---');
   try {
     const statusRes = await axios.get(`${BASE_URL}/detect/status`);
-    assert(statusRes.status === 200, 'Status endpoint returns HTTP 200 OK');
-    assert(statusRes.data.model_name === 'YOLOv8n-VehicleComponents-3Class', 'Model name matches YOLOv8n-VehicleComponents-3Class');
-    assert(statusRes.data.loaded === true, 'Model is loaded and ready');
+    assert(statusRes.status === 200, 'Component status endpoint returns HTTP 200 OK');
+    assert(
+      statusRes.data.model_name === 'YOLOv8n-VehicleComponents-4Class',
+      `Model 1 name matches YOLOv8n-VehicleComponents-4Class (got ${statusRes.data.model_name})`,
+    );
+    assert(statusRes.data.loaded === true, 'Model 1 is loaded');
     assert(statusRes.data.classes['0'] === 'engine_bay', 'Class 0 is engine_bay');
     assert(statusRes.data.classes['1'] === 'battery', 'Class 1 is battery');
-    assert(statusRes.data.classes['2'] === 'radiator', 'Class 2 is radiator');
-    assert(statusRes.data.class_policies.radiator.status === 'experimental', 'Radiator policy status is "experimental"');
-    assert(statusRes.data.class_policies.radiator.is_experimental === true, 'Radiator is_experimental flag is true');
-    assert(statusRes.data.class_policies.battery.status === 'enabled', 'Battery policy status is "enabled"');
-    assert(statusRes.data.class_policies.engine_bay.status === 'enabled', 'Engine bay policy status is "enabled"');
+    assert(statusRes.data.classes['2'] === 'coolant_reservoir', 'Class 2 is coolant_reservoir');
+    assert(statusRes.data.classes['3'] === 'fuse_box', 'Class 3 is fuse_box');
+    assert(Object.keys(statusRes.data.classes).length === 4, 'Strictly 4 Stage 4 component classes');
   } catch (err) {
-    assert(false, `Status endpoint failed: ${err.message}`);
+    assert(false, `Component status endpoint failed: ${err.message}`);
   }
 
-  // 3. Live Inference with Authentic Test Image
-  console.log('\n--- 3. Testing POST /api/v1/detect/components with Authentic Test Image ---');
-  let detectionData = null;
+  // 3. Two-Stage Inspection Status Endpoint Test
+  console.log('\n--- 3. Testing GET /api/v1/inspect/status (Model 1 + Model 2) ---');
   try {
-    const imageBytes = fs.readFileSync(TEST_IMAGE_PATH);
-    const FormData = (await import('form-data')).default;
-    const form = new FormData();
-    form.append('file', imageBytes, {
-      filename: path.basename(TEST_IMAGE_PATH),
-      contentType: 'image/jpeg',
-    });
-    form.append('confidence_threshold', '0.25');
-
-    const detectRes = await axios.post(`${BASE_URL}/detect/components`, form, {
-      headers: form.getHeaders(),
-    });
-
-    assert(detectRes.status === 200, 'Component detection returns HTTP 200 OK');
-    detectionData = detectRes.data;
-
-    assert(detectionData.success === true, 'Response contains success: true');
-    assert(typeof detectionData.inference_latency_ms === 'number' && detectionData.inference_latency_ms > 0, `Inference latency measured: ${detectionData.inference_latency_ms.toFixed(1)} ms`);
-    assert(detectionData.image.width === 800 && detectionData.image.height === 600, `Original image dimensions preserved: ${detectionData.image.width}x${detectionData.image.height}`);
-    assert(Array.isArray(detectionData.detections), 'Detections field is an array');
-    assert(detectionData.summary.total_detections === detectionData.detections.length, 'Summary count equals detections array length');
-    assert(typeof detectionData.disclaimer === 'string' && detectionData.disclaimer.includes('fault'), 'Top-level non-diagnostic disclaimer present');
+    const inspStatus = await axios.get(`${BASE_URL}/inspect/status`);
+    assert(inspStatus.status === 200, 'Inspection status endpoint returns HTTP 200 OK');
+    assert(inspStatus.data.ready === true, 'Two-stage inspection readiness reports ready: true');
+    assert(
+      inspStatus.data.battery_defect_detector.classes['0'] === 'terminal_corrosion',
+      'Model 2 class 0 is terminal_corrosion',
+    );
+    assert(
+      Object.keys(inspStatus.data.battery_defect_detector.classes).length === 1,
+      'Model 2 strictly exposes single class (no casing_damage)',
+    );
+    assert(
+      inspStatus.data.battery_defect_detector.operating_config.confidence_threshold === 0.2,
+      'Model 2 default confidence threshold is 0.20',
+    );
+    assert(
+      inspStatus.data.battery_defect_detector.operating_config.iou_threshold === 0.45,
+      'Model 2 default NMS IoU threshold is 0.45',
+    );
+    assert(inspStatus.data.battery_defect_detector.operating_config.imgsz === 640, 'Model 2 imgsz is 640');
   } catch (err) {
-    assert(false, `Detection endpoint failed: ${err.message}`);
+    assert(false, `Inspection status endpoint failed: ${err.message}`);
   }
 
-  // 4. Bounding Box Coordinate Validation & Scaling Check
-  console.log('\n--- 4. Testing Coordinate Systems & Visual Scaling Consistency ---');
-  if (detectionData && detectionData.detections.length > 0) {
-    for (const det of detectionData.detections) {
+  // 4. Live Stage 4 4-Class Component Detection + Coordinate Checks
+  console.log('\n--- 4. Testing POST /api/v1/detect/components on Real Stage 4 Image ---');
+  try {
+    const imageBytes = fs.readFileSync(TEST_ALL_4_IMAGE);
+    const form = buildImageForm(imageBytes, path.basename(TEST_ALL_4_IMAGE), 'image/jpeg', {
+      confidence_threshold: 0.25,
+    });
+    const detectRes = await axios.post(`${BASE_URL}/detect/components`, form, { headers: form.getHeaders() });
+    assert(detectRes.status === 200, 'Component detection returns HTTP 200 OK');
+
+    const data = detectRes.data;
+    assert(data.success === true, 'Response contains success: true');
+    assert(data.image.width > 0 && data.image.height > 0, `Image dimensions preserved: ${data.image.width}x${data.image.height}`);
+    assert(Array.isArray(data.detections) && data.detections.length >= 1, `Detections returned (${data.detections.length})`);
+    assert(data.summary.total_detections === data.detections.length, 'Summary count matches detections length');
+
+    for (const det of data.detections) {
       const bp = det.box_pixels;
       const bn = det.box_normalized;
-
-      assert(bp.x_min >= 0 && bp.x_min <= bp.x_max && bp.x_max <= detectionData.image.width, `Pixel box X bounds valid: [${bp.x_min}, ${bp.x_max}] in [0, ${detectionData.image.width}]`);
-      assert(bp.y_min >= 0 && bp.y_min <= bp.y_max && bp.y_max <= detectionData.image.height, `Pixel box Y bounds valid: [${bp.y_min}, ${bp.y_max}] in [0, ${detectionData.image.height}]`);
-      assert(bn.x_min >= 0.0 && bn.x_min <= bn.x_max && bn.x_max <= 1.0, `Normalized box X bounds valid: [${bn.x_min}, ${bn.x_max}] in [0.0, 1.0]`);
-      assert(bn.y_min >= 0.0 && bn.y_min <= bn.y_max && bn.y_max <= 1.0, `Normalized box Y bounds valid: [${bn.y_min}, ${bn.y_max}] in [0.0, 1.0]`);
-
-      // Verify mathematical alignment between pixel and normalized
-      const expectedNormXmin = Math.round((bp.x_min / detectionData.image.width) * 100) / 100;
+      assert(det.class_id >= 0 && det.class_id <= 3, `Component class_id in [0..3]: ${det.class_id}`);
+      assert(
+        bp.x_min >= 0 && bp.x_min <= bp.x_max && bp.x_max <= data.image.width,
+        `Pixel X bounds valid: [${bp.x_min}, ${bp.x_max}] <= ${data.image.width}`,
+      );
+      assert(
+        bp.y_min >= 0 && bp.y_min <= bp.y_max && bp.y_max <= data.image.height,
+        `Pixel Y bounds valid: [${bp.y_min}, ${bp.y_max}] <= ${data.image.height}`,
+      );
+      assert(bn.x_min >= 0.0 && bn.x_max <= 1.0 && bn.y_min >= 0.0 && bn.y_max <= 1.0, 'Normalized bounds in [0, 1]');
+      const expectedNormXmin = Math.round((bp.x_min / data.image.width) * 100) / 100;
       const actualNormXmin = Math.round(bn.x_min * 100) / 100;
-      assert(Math.abs(expectedNormXmin - actualNormXmin) <= 0.02, `Normalized coord matches pixel ratio: expected ~${expectedNormXmin}, got ${actualNormXmin}`);
-
-      // Policy check
-      if (det.class_name === 'radiator') {
-        assert(det.status === 'experimental' && det.is_experimental === true, 'Radiator detection has experimental flag');
-      }
+      assert(Math.abs(expectedNormXmin - actualNormXmin) <= 0.02, `Pixel/normalized alignment matches (${expectedNormXmin} vs ${actualNormXmin})`);
     }
-  } else {
-    console.log('[INFO] No detections in test image at threshold 0.25; running synthetic coordinate assertion');
-    // Synthetic coordinate consistency
-    const fakeBp = { x_min: 100, y_min: 50, x_max: 500, y_max: 450 };
-    const fakeBn = { x_min: 100/640, y_min: 50/480, x_max: 500/640, y_max: 450/480 };
-    assert(fakeBn.x_min < fakeBn.x_max && fakeBn.x_max <= 1.0, 'Synthetic normalized bounds test passed');
-  }
-
-  // 5. Error Handling Tests
-  console.log('\n--- 5. Testing Error Handling (400, 413, 422, 503) ---');
-  // 5a. Unsupported MIME Type -> 400
-  try {
-    const FormData = (await import('form-data')).default;
-    const form = new FormData();
-    form.append('file', Buffer.from('hello world not an image'), {
-      filename: 'test.txt',
-      contentType: 'text/plain',
-    });
-    await axios.post(`${BASE_URL}/detect/components`, form, { headers: form.getHeaders() });
-    assert(false, 'Should have failed with 400 for text/plain');
   } catch (err) {
-    assert(err.response?.status === 400, `Unsupported MIME type returned HTTP 400 (detail: "${err.response?.data?.detail}")`);
+    assert(false, `Component detection test failed: ${err.message}`);
   }
 
-  // 5b. Empty file upload -> 400
+  // 5. End-to-End Two-Stage Inspection Cases
+  console.log('\n--- 5. Testing POST /api/v1/inspect/vehicle (Corroded / Clean / No Battery) ---');
+  for (const [label, imgPath, expectedStatus, expectBattery, expectDefect] of [
+    ['Corroded battery image', TEST_BAT_CORRODED, 'visual_inspection_required', true, true],
+    ['Clean battery image', TEST_BAT_CLEAN, 'no_visible_defect_detected', true, false],
+    ['No-battery engine image', TEST_NO_BATTERY, 'battery_not_detected', false, false],
+  ]) {
+    try {
+      const form = buildImageForm(fs.readFileSync(imgPath), path.basename(imgPath), 'image/jpeg', {
+        component_confidence: 0.25,
+        defect_confidence: 0.2,
+      });
+      const res = await axios.post(`${BASE_URL}/inspect/vehicle`, form, { headers: form.getHeaders() });
+      const d = res.data;
+      assert(res.status === 200, `${label}: HTTP 200 OK`);
+      assert(Boolean(d.inspection_id?.startsWith('insp_')), `${label}: inspection_id present (${d.inspection_id})`);
+      assert(d.inference_status.battery_detected === expectBattery, `${label}: battery_detected=${d.inference_status.battery_detected}`);
+      assert(d.inference_status.corrosion_detected === expectDefect, `${label}: corrosion_detected=${d.inference_status.corrosion_detected}`);
+      assert(d.inference_status.diagnosis_status === expectedStatus, `${label}: diagnosis_status=${d.inference_status.diagnosis_status}`);
+      if (expectDefect) {
+        assert(d.visible_defects.length >= 1, `${label}: at least 1 mapped corrosion box returned`);
+        const box = d.visible_defects[0].bbox;
+        assert(
+          d.visible_defects[0].name === 'terminal_corrosion' &&
+            box[0] >= 0 &&
+            box[2] <= d.image.width &&
+            box[1] >= 0 &&
+            box[3] <= d.image.height,
+          `${label}: mapped defect box valid [${box.join(', ')}] in ${d.image.width}x${d.image.height}`,
+        );
+      }
+    } catch (err) {
+      assert(false, `${label} inspection failed: ${err.message}`);
+    }
+  }
+
+  // 6. Error Handling Tests (400, 503)
+  console.log('\n--- 6. Testing Error Handling (400 & 503) ---');
   try {
-    const FormData = (await import('form-data')).default;
-    const form = new FormData();
-    form.append('file', Buffer.alloc(0), {
-      filename: 'empty.jpg',
-      contentType: 'image/jpeg',
-    });
-    await axios.post(`${BASE_URL}/detect/components`, form, { headers: form.getHeaders() });
-    assert(false, 'Should have failed with 400 for empty upload');
+    const form = buildImageForm(Buffer.from('not an image'), 'notes.txt', 'text/plain');
+    await axios.post(`${BASE_URL}/inspect/vehicle`, form, { headers: form.getHeaders() });
+    assert(false, 'Should reject unsupported MIME type with HTTP 400');
   } catch (err) {
-    assert(err.response?.status === 400, `Empty file upload returned HTTP 400 (detail: "${err.response?.data?.detail}")`);
+    assert(err.response?.status === 400, `Unsupported MIME returned HTTP 400`);
   }
 
-  // 5c. Corrupt image bytes -> 400
   try {
-    const FormData = (await import('form-data')).default;
-    const form = new FormData();
-    form.append('file', Buffer.from('\xFF\xD8\xFF\xE0CORRUPT_BYTES_DATA'), {
-      filename: 'corrupt.jpg',
-      contentType: 'image/jpeg',
-    });
-    await axios.post(`${BASE_URL}/detect/components`, form, { headers: form.getHeaders() });
-    assert(false, 'Should have failed with 400 for corrupt bytes');
+    const form = buildImageForm(Buffer.alloc(0), 'empty.jpg', 'image/jpeg');
+    await axios.post(`${BASE_URL}/inspect/vehicle`, form, { headers: form.getHeaders() });
+    assert(false, 'Should reject 0-byte upload with HTTP 400');
   } catch (err) {
-    assert(err.response?.status === 400, `Corrupt image returned HTTP 400 (detail: "${err.response?.data?.detail}")`);
+    assert(err.response?.status === 400, `Empty upload returned HTTP 400`);
   }
 
-  // 5d. End-to-end diagnose image missing fault weights -> 503
   try {
-    const imageBytes = fs.readFileSync(TEST_IMAGE_PATH);
-    const FormData = (await import('form-data')).default;
-    const form = new FormData();
-    form.append('file', imageBytes, {
-      filename: path.basename(TEST_IMAGE_PATH),
-      contentType: 'image/jpeg',
-    });
+    const form = buildImageForm(Buffer.from('\xFF\xD8\xFF\xE0CORRUPT_BYTES'), 'bad.jpg', 'image/jpeg');
+    await axios.post(`${BASE_URL}/inspect/vehicle`, form, { headers: form.getHeaders() });
+    assert(false, 'Should reject corrupt bytes with HTTP 400');
+  } catch (err) {
+    assert(err.response?.status === 400, `Corrupt image bytes returned HTTP 400`);
+  }
+
+  try {
+    const form = buildImageForm(fs.readFileSync(TEST_BAT_CLEAN), path.basename(TEST_BAT_CLEAN), 'image/jpeg');
     await axios.post(`${BASE_URL}/diagnose/image`, form, { headers: form.getHeaders() });
-    assert(false, 'Should have failed with 503 for diagnose/image without fault weights');
+    assert(false, 'Legacy /diagnose/image should return HTTP 503 without legacy fault weights');
   } catch (err) {
-    assert(err.response?.status === 503, `POST /diagnose/image correctly returns HTTP 503 (message: "${err.response?.data?.detail?.error}")`);
+    assert(err.response?.status === 503, `Legacy /diagnose/image returned HTTP 503`);
   }
 
   console.log('\n================================================================');

@@ -30,7 +30,12 @@ class DetectedComponent(BaseModel):
     """Individual vehicle component detected in the image."""
 
     component_id: str = Field(..., description="Unique detection identifier")
-    class_id: int = Field(..., description="Zero-indexed class ID (0: engine_bay, 1: battery, 2: radiator)", ge=0, le=2)
+    class_id: int = Field(
+        ...,
+        description="Zero-indexed class ID (0: engine_bay, 1: battery, 2: coolant_reservoir, 3: fuse_box)",
+        ge=0,
+        le=3,
+    )
     class_name: str = Field(..., description="Standardized component class name")
     confidence: float = Field(..., description="Model detection confidence score", ge=0.0, le=1.0)
     box_pixels: BoundingBoxPixels = Field(..., description="Bounding box in absolute integer pixels")

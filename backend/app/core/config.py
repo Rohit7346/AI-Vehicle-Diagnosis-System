@@ -34,11 +34,17 @@ class Settings(BaseSettings):
         return v
 
     # Machine Learning Checkpoint Paths & Settings
-    COMPONENT_MODEL_WEIGHTS: Path = Path("ml/weights/component_detector_best.pt")
+    COMPONENT_MODEL_WEIGHTS: Path = Path("runs/detect/stage4_1_yolov8n_cpu/weights/best.pt")
+    BATTERY_DEFECT_MODEL_WEIGHTS: Path = Path("runs/detect/stage5_battery_defects_yolov8n/weights/best.pt")
     FAULT_MODEL_WEIGHTS: Path = Path("ml/weights/fault_detector_best.pt")
-    COMPONENT_MODEL_NAME: str = "YOLOv8n-VehicleComponents-3Class"
-    COMPONENT_MODEL_VERSION: str = "3.1.0"
+    COMPONENT_MODEL_NAME: str = "YOLOv8n-VehicleComponents-4Class"
+    COMPONENT_MODEL_VERSION: str = "4.1.0"
     COMPONENT_CONFIDENCE_THRESHOLD: float = 0.25
+    BATTERY_DEFECT_MODEL_NAME: str = "YOLOv8n-BatteryTerminalCorrosion-1Class"
+    BATTERY_DEFECT_MODEL_VERSION: str = "5.0.0"
+    BATTERY_DEFECT_CONFIDENCE_THRESHOLD: float = 0.20
+    BATTERY_DEFECT_IOU_THRESHOLD: float = 0.45
+    BATTERY_DEFECT_IMGSZ: int = 640
     DEVICE: str = "auto"
     CONFIDENCE_THRESHOLD: float = 0.35
     IOU_THRESHOLD: float = 0.45

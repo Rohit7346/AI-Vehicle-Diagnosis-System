@@ -12,11 +12,12 @@ from PIL import Image
 
 from .base_model import BaseVehicleDetector, ModelWeightsNotFoundError
 
-# Strict unified 3-class ontology for Stage 3.x
+# Strict unified 4-class ontology for Stage 4.0+
 COMPONENT_CLASSES: Dict[int, str] = {
     0: "engine_bay",
     1: "battery",
-    2: "radiator",
+    2: "coolant_reservoir",
+    3: "fuse_box",
 }
 
 # Per-class policy metadata
@@ -28,13 +29,11 @@ CLASS_POLICIES: Dict[Union[int, str], Dict[str, Any]] = {
         "is_experimental": False,
         "safeguard_warning": (
             "Engine bay localization identifies the visible engine compartment boundary. "
-            "Known limitation: closed-hood vehicle exteriors may trigger false positives (e.g. Ford Ranger front end). "
-            "Visibility verification required before proceeding with diagnostic workflows."
+            "Known limitation: closed-hood vehicle exteriors may trigger occasional false positives."
         ),
         "warning": (
             "Engine bay localization identifies the visible engine compartment boundary. "
-            "Known limitation: closed-hood vehicle exteriors may trigger false positives (e.g. Ford Ranger front end). "
-            "Visibility verification required before proceeding with diagnostic workflows."
+            "Known limitation: closed-hood vehicle exteriors may trigger occasional false positives."
         ),
     },
     1: {
@@ -47,25 +46,26 @@ CLASS_POLICIES: Dict[Union[int, str], Dict[str, Any]] = {
     },
     2: {
         "class_id": 2,
-        "class_name": "radiator",
-        "status": "experimental",
-        "is_experimental": True,
-        "safeguard_warning": (
-            "Provisional detection: Radiator component model is experimental "
-            "(limited training sample volume and extreme aspect ratio). "
-            "Requires technician manual verification."
-        ),
-        "warning": (
-            "Provisional detection: Radiator component model is experimental "
-            "(limited training sample volume and extreme aspect ratio). "
-            "Requires technician manual verification."
-        ),
+        "class_name": "coolant_reservoir",
+        "status": "enabled",
+        "is_experimental": False,
+        "safeguard_warning": None,
+        "warning": None,
+    },
+    3: {
+        "class_id": 3,
+        "class_name": "fuse_box",
+        "status": "enabled",
+        "is_experimental": False,
+        "safeguard_warning": None,
+        "warning": None,
     },
 }
 # Add named class string aliases
 CLASS_POLICIES["engine_bay"] = CLASS_POLICIES[0]
 CLASS_POLICIES["battery"] = CLASS_POLICIES[1]
-CLASS_POLICIES["radiator"] = CLASS_POLICIES[2]
+CLASS_POLICIES["coolant_reservoir"] = CLASS_POLICIES[2]
+CLASS_POLICIES["fuse_box"] = CLASS_POLICIES[3]
 
 
 class ComponentDetector(BaseVehicleDetector):
@@ -94,7 +94,8 @@ class ComponentDetector(BaseVehicleDetector):
             iou_threshold=iou_threshold,
             device=resolved_device,
         )
-        self._class_names = COMPONENT_CLASSES.copy()
+        if not self._class_names:
+            self._class_names = COMPONENT_CLASSES.copy()
 
     @staticmethod
     def _resolve_device(requested_device: str) -> str:
@@ -122,6 +123,8 @@ class ComponentDetector(BaseVehicleDetector):
             and ComponentDetector._cached_device == self.device
         ):
             self.model = ComponentDetector._cached_model
+            if hasattr(self.model, "names") and self.model.names:
+                self._class_names = {int(k): str(v) for k, v in self.model.names.items()}
             return
 
         try:
@@ -197,7 +200,7 @@ class ComponentDetector(BaseVehicleDetector):
         inference_time_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
 
         detections: List[Dict[str, Any]] = []
-        counts = {"engine_bay": 0, "battery": 0, "radiator": 0}
+        counts: Dict[str, int] = {str(name): 0 for name in self._class_names.values()}
         has_experimental = False
 
         for r in results:
@@ -281,9 +284,10 @@ class ComponentDetector(BaseVehicleDetector):
                 "total_detected": len(detections),
                 "classes_detected": classes_found,
                 "has_experimental_components": has_experimental,
-                "engine_bay_count": counts["engine_bay"],
-                "battery_count": counts["battery"],
-                "radiator_count": counts["radiator"],
+                "engine_bay_count": counts.get("engine_bay", 0),
+                "battery_count": counts.get("battery", 0),
+                "coolant_reservoir_count": counts.get("coolant_reservoir", 0),
+                "fuse_box_count": counts.get("fuse_box", 0),
             },
         }
 

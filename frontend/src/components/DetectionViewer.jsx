@@ -5,31 +5,51 @@ const CLASS_THEMES = {
   engine_bay: {
     name: 'Engine Bay',
     stroke: '#06b6d4', // cyan-500
-    fill: 'rgba(6, 182, 212, 0.16)',
+    fill: 'rgba(6, 182, 212, 0.14)',
     borderClass: 'border-cyan-500',
-    bgBadge: 'bg-cyan-950/80 border-cyan-500/80 text-cyan-300',
+    bgBadge: 'bg-cyan-950/85 border-cyan-500/80 text-cyan-300',
     dotColor: 'bg-cyan-400',
     dashed: false,
   },
   battery: {
     name: '12V Battery',
     stroke: '#10b981', // emerald-500
-    fill: 'rgba(16, 185, 129, 0.18)',
+    fill: 'rgba(16, 185, 129, 0.16)',
     borderClass: 'border-emerald-500',
-    bgBadge: 'bg-emerald-950/80 border-emerald-500/80 text-emerald-300',
+    bgBadge: 'bg-emerald-950/85 border-emerald-500/80 text-emerald-300',
     dotColor: 'bg-emerald-400',
     dashed: false,
   },
-  radiator: {
-    name: 'Radiator Assembly',
+  coolant_reservoir: {
+    name: 'Coolant Reservoir',
     stroke: '#f59e0b', // amber-500
-    fill: 'rgba(245, 158, 11, 0.20)',
+    fill: 'rgba(245, 158, 11, 0.16)',
     borderClass: 'border-amber-500',
-    bgBadge: 'bg-amber-950/80 border-amber-500/80 text-amber-300',
+    bgBadge: 'bg-amber-950/85 border-amber-500/80 text-amber-300',
     dotColor: 'bg-amber-400',
+    dashed: false,
+  },
+  fuse_box: {
+    name: 'Fuse Box',
+    stroke: '#a855f7', // purple-500
+    fill: 'rgba(168, 85, 247, 0.16)',
+    borderClass: 'border-purple-500',
+    bgBadge: 'bg-purple-950/85 border-purple-500/80 text-purple-300',
+    dotColor: 'bg-purple-400',
+    dashed: false,
+  },
+  terminal_corrosion: {
+    name: 'Terminal Corrosion',
+    stroke: '#f43f5e', // rose-500
+    fill: 'rgba(244, 63, 94, 0.24)',
+    borderClass: 'border-rose-500',
+    bgBadge: 'bg-rose-950/95 border-rose-400 text-rose-200',
+    dotColor: 'bg-rose-400',
     dashed: true,
   },
 };
+
+const COMPONENT_ORDER = ['engine_bay', 'battery', 'coolant_reservoir', 'fuse_box'];
 
 const DEFAULT_THEME = {
   name: 'Component',
@@ -45,6 +65,8 @@ export default function DetectionViewer({
   imageUrl,
   imageDimensions,
   detections = [],
+  defects = [],
+  showDefectToggle = false,
   hoveredId = null,
   onHoverDetection = () => {},
   selectedId = null,
@@ -53,7 +75,9 @@ export default function DetectionViewer({
   const [visibleClasses, setVisibleClasses] = useState({
     engine_bay: true,
     battery: true,
-    radiator: true,
+    coolant_reservoir: true,
+    fuse_box: true,
+    terminal_corrosion: true,
   });
   const [coordMode, setCoordMode] = useState('normalized'); // 'normalized' | 'pixels'
   const [showLabels, setShowLabels] = useState(true);
@@ -62,10 +86,49 @@ export default function DetectionViewer({
   const naturalWidth = imageDimensions?.width || 640;
   const naturalHeight = imageDimensions?.height || 480;
 
+  const normalizedDetections = useMemo(
+    () =>
+      detections.map((d) => ({
+        ...d,
+        _name: d.class_name || d.name || 'component',
+        _id: d.component_id,
+      })),
+    [detections],
+  );
+
+  const normalizedDefects = useMemo(
+    () =>
+      defects.map((d, i) => {
+        const bbox = d.bbox || d.bounding_box || [0, 0, 0, 0];
+        return {
+          ...d,
+          _name: d.name || d.class || 'terminal_corrosion',
+          _id: d.defect_id || `def_${i + 1}`,
+          box_pixels: {
+            x_min: bbox[0] ?? 0,
+            y_min: bbox[1] ?? 0,
+            x_max: bbox[2] ?? 0,
+            y_max: bbox[3] ?? 0,
+          },
+          box_normalized: d.box_normalized || {
+            x_min: naturalWidth ? (bbox[0] ?? 0) / naturalWidth : 0,
+            y_min: naturalHeight ? (bbox[1] ?? 0) / naturalHeight : 0,
+            x_max: naturalWidth ? (bbox[2] ?? 0) / naturalWidth : 0,
+            y_max: naturalHeight ? (bbox[3] ?? 0) / naturalHeight : 0,
+          },
+        };
+      }),
+    [defects, naturalWidth, naturalHeight],
+  );
+
   // Filter detections based on toggle visibility
   const filteredDetections = useMemo(() => {
-    return detections.filter((d) => visibleClasses[d.class_name] !== false);
-  }, [detections, visibleClasses]);
+    return normalizedDetections.filter((d) => visibleClasses[d._name] !== false);
+  }, [normalizedDetections, visibleClasses]);
+
+  const filteredDefects = useMemo(() => {
+    return visibleClasses.terminal_corrosion === false ? [] : normalizedDefects;
+  }, [normalizedDefects, visibleClasses]);
 
   const toggleClassVisibility = (className) => {
     setVisibleClasses((prev) => ({
@@ -82,16 +145,19 @@ export default function DetectionViewer({
           <Layers className="w-4 h-4 text-blue-400" />
           <span className="font-semibold text-slate-200">Interactive Visual Inspection</span>
           <span className="text-[11px] text-slate-400">
-            ({filteredDetections.length} of {detections.length} visible)
+            ({filteredDetections.length} components{showDefectToggle || defects.length > 0 ? `, ${filteredDefects.length} defects` : ''})
           </span>
         </div>
 
         {/* Visibility Toggles */}
         <div className="flex items-center flex-wrap gap-2">
-          {['engine_bay', 'battery', 'radiator'].map((clsName) => {
+          {[...COMPONENT_ORDER, ...(showDefectToggle || defects.length > 0 ? ['terminal_corrosion'] : [])].map((clsName) => {
             const theme = CLASS_THEMES[clsName] || DEFAULT_THEME;
-            const isVisible = visibleClasses[clsName];
-            const count = detections.filter((d) => d.class_name === clsName).length;
+            const isVisible = visibleClasses[clsName] !== false;
+            const count =
+              clsName === 'terminal_corrosion'
+                ? normalizedDefects.length
+                : normalizedDetections.filter((d) => d._name === clsName).length;
             return (
               <button
                 key={clsName}
@@ -168,9 +234,9 @@ export default function DetectionViewer({
             </defs>
 
             {filteredDetections.map((det) => {
-              const theme = CLASS_THEMES[det.class_name] || DEFAULT_THEME;
-              const isHovered = hoveredId === det.component_id;
-              const isSelected = selectedId === det.component_id;
+              const theme = CLASS_THEMES[det._name] || DEFAULT_THEME;
+              const isHovered = hoveredId === det._id;
+              const isSelected = selectedId === det._id;
 
               // Read coordinates (pixels conform directly to SVG viewBox)
               const x = det.box_pixels.x_min;
@@ -183,11 +249,11 @@ export default function DetectionViewer({
 
               return (
                 <g
-                  key={det.component_id}
+                  key={det._id}
                   className="transition-all duration-150 cursor-pointer pointer-events-auto"
-                  onMouseEnter={() => onHoverDetection(det.component_id)}
+                  onMouseEnter={() => onHoverDetection(det._id)}
                   onMouseLeave={() => onHoverDetection(null)}
-                  onClick={() => onSelectDetection(det.component_id)}
+                  onClick={() => onSelectDetection(det._id)}
                 >
                   {/* Bounding Rectangle Fill */}
                   <rect
@@ -220,19 +286,54 @@ export default function DetectionViewer({
                 </g>
               );
             })}
+
+            {/* Model 2 Defect Overlays (drawn on top in high-contrast crimson) */}
+            {filteredDefects.map((def) => {
+              const theme = CLASS_THEMES.terminal_corrosion;
+              const isHovered = hoveredId === def._id;
+              const isSelected = selectedId === def._id;
+
+              const x = def.box_pixels.x_min;
+              const y = def.box_pixels.y_min;
+              const w = Math.max(2, def.box_pixels.x_max - def.box_pixels.x_min);
+              const h = Math.max(2, def.box_pixels.y_max - def.box_pixels.y_min);
+
+              return (
+                <g
+                  key={def._id}
+                  className="transition-all duration-150 cursor-pointer pointer-events-auto"
+                  onMouseEnter={() => onHoverDetection(def._id)}
+                  onMouseLeave={() => onHoverDetection(null)}
+                  onClick={() => onSelectDetection(def._id)}
+                >
+                  <rect x={x} y={y} width={w} height={h} fill={theme.fill} />
+                  <rect
+                    x={x}
+                    y={y}
+                    width={w}
+                    height={h}
+                    fill="none"
+                    stroke={theme.stroke}
+                    strokeWidth={isHovered || isSelected ? 4.5 : 3}
+                    strokeDasharray="6,4"
+                  />
+                </g>
+              );
+            })}
           </svg>
 
           {/* HTML Overlay for Rich CSS Badges & Tooltips */}
           {showLabels && (
             <div className="absolute inset-0 pointer-events-none">
               {filteredDetections.map((det) => {
-                const theme = CLASS_THEMES[det.class_name] || DEFAULT_THEME;
-                const isHovered = hoveredId === det.component_id;
-                const isSelected = selectedId === det.component_id;
+                const theme = CLASS_THEMES[det._name] || DEFAULT_THEME;
+                const isHovered = hoveredId === det._id;
+                const isSelected = selectedId === det._id;
 
                 // Position via normalized coordinates to maintain responsive alignment
                 const leftPercent = det.box_normalized.x_min * 100;
                 const topPercent = det.box_normalized.y_min * 100;
+                const pinInsideTop = topPercent < 7;
 
                 const formattedCoords =
                   coordMode === 'normalized'
@@ -241,16 +342,16 @@ export default function DetectionViewer({
 
                 return (
                   <div
-                    key={det.component_id}
-                    className="absolute pointer-events-auto transform -translate-y-full mb-1 transition-all"
+                    key={det._id}
+                    className={`absolute pointer-events-auto ${pinInsideTop ? 'mt-1' : 'transform -translate-y-full mb-1'} transition-all`}
                     style={{
                       left: `${leftPercent}%`,
                       top: `${topPercent}%`,
                       zIndex: isHovered || isSelected ? 30 : 20,
                     }}
-                    onMouseEnter={() => onHoverDetection(det.component_id)}
+                    onMouseEnter={() => onHoverDetection(det._id)}
                     onMouseLeave={() => onHoverDetection(null)}
-                    onClick={() => onSelectDetection(det.component_id)}
+                    onClick={() => onSelectDetection(det._id)}
                   >
                     <div
                       className={`inline-flex items-center space-x-1.5 px-2 py-0.5 rounded shadow-md border backdrop-blur-md text-[11px] font-semibold transition-all ${
@@ -258,15 +359,10 @@ export default function DetectionViewer({
                       } ${isHovered || isSelected ? 'scale-105 ring-2 ring-white/60' : ''}`}
                     >
                       <span className={`w-1.5 h-1.5 rounded-full ${theme.dotColor}`} />
-                      <span className="capitalize">{det.class_name.replace(/_/g, ' ')}</span>
+                      <span className="capitalize">{det._name.replace(/_/g, ' ')}</span>
                       <span className="font-mono text-[10px] opacity-90">
                         {(det.confidence * 100).toFixed(1)}%
                       </span>
-                      {det.is_experimental && (
-                        <span className="bg-amber-500/20 text-amber-300 text-[9px] px-1 py-0.2 rounded border border-amber-500/40 uppercase tracking-wider font-bold">
-                          Exp
-                        </span>
-                      )}
                     </div>
 
                     {/* Extended Info Tooltip on Hover */}
@@ -274,7 +370,7 @@ export default function DetectionViewer({
                       <div className="absolute left-0 top-full mt-1.5 w-64 p-2.5 bg-slate-900/95 border border-slate-700 rounded-lg shadow-2xl text-[11px] text-slate-200 z-50 pointer-events-none space-y-1 backdrop-blur-md">
                         <div className="flex items-center justify-between border-b border-slate-800 pb-1">
                           <span className="font-bold text-white capitalize">
-                            {det.class_name.replace(/_/g, ' ')} ({det.component_id})
+                            {det._name.replace(/_/g, ' ')} ({det._id})
                           </span>
                           <span className="font-mono text-blue-300 text-[10px]">
                             Conf: {(det.confidence * 100).toFixed(1)}%
@@ -283,14 +379,40 @@ export default function DetectionViewer({
                         <div className="text-[10px] text-slate-400 font-mono">
                           Coords: {formattedCoords}
                         </div>
-                        {det.warning && (
-                          <div className="mt-1 p-1.5 bg-amber-950/40 border border-amber-800/80 rounded text-[10px] text-amber-300 flex items-start space-x-1">
-                            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
-                            <span>{det.warning}</span>
-                          </div>
-                        )}
                       </div>
                     )}
+                  </div>
+                );
+              })}
+
+              {filteredDefects.map((def) => {
+                const theme = CLASS_THEMES.terminal_corrosion;
+                const isHovered = hoveredId === def._id;
+                const isSelected = selectedId === def._id;
+                const leftPercent = Math.min(82, def.box_normalized.x_min * 100);
+                const bottomPercent = Math.min(96, def.box_normalized.y_max * 100);
+                return (
+                  <div
+                    key={def._id}
+                    className="absolute pointer-events-auto mt-0.5 transition-all"
+                    style={{
+                      left: `${leftPercent}%`,
+                      top: `${bottomPercent}%`,
+                      zIndex: isHovered || isSelected ? 40 : 35,
+                    }}
+                    onMouseEnter={() => onHoverDetection(def._id)}
+                    onMouseLeave={() => onHoverDetection(null)}
+                    onClick={() => onSelectDetection(def._id)}
+                  >
+                    <div
+                      className={`inline-flex items-center space-x-1.5 px-2 py-0.5 rounded shadow-lg border text-[11px] font-bold ${theme.bgBadge} ${
+                        isHovered || isSelected ? 'scale-105 ring-2 ring-white/70' : ''
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${theme.dotColor}`} />
+                      <span>Terminal Corrosion</span>
+                      <span className="font-mono text-[10px]">{(def.confidence * 100).toFixed(1)}%</span>
+                    </div>
                   </div>
                 );
               })}
@@ -301,19 +423,29 @@ export default function DetectionViewer({
 
       {/* Viewer Footer Legend */}
       <div className="px-4 py-2 bg-slate-900/90 border-t border-slate-800 flex flex-wrap items-center justify-between text-[11px] text-slate-400 gap-2">
-        <div className="flex items-center space-x-4">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="flex items-center space-x-1.5">
             <span className="w-2.5 h-2.5 rounded-sm bg-cyan-500/30 border border-cyan-500" />
-            <span>Engine Bay (Validated)</span>
+            <span>Engine Bay</span>
           </span>
           <span className="flex items-center space-x-1.5">
             <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/30 border border-emerald-500" />
-            <span>Battery (Validated)</span>
+            <span>Battery</span>
           </span>
           <span className="flex items-center space-x-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-amber-500/30 border border-amber-500 border-dashed" />
-            <span>Radiator (Experimental)</span>
+            <span className="w-2.5 h-2.5 rounded-sm bg-amber-500/30 border border-amber-500" />
+            <span>Coolant Reservoir</span>
           </span>
+          <span className="flex items-center space-x-1.5">
+            <span className="w-2.5 h-2.5 rounded-sm bg-purple-500/30 border border-purple-500" />
+            <span>Fuse Box</span>
+          </span>
+          {(showDefectToggle || defects.length > 0) && (
+            <span className="flex items-center space-x-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-rose-500/30 border border-rose-500 border-dashed" />
+              <span className="text-rose-300 font-medium">Terminal Corrosion (Model 2)</span>
+            </span>
+          )}
         </div>
         <div className="text-[10px] text-slate-500">
           Source Resolution: {naturalWidth} &times; {naturalHeight} px

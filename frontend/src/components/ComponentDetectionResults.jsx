@@ -27,13 +27,21 @@ const CLASS_CONFIG = {
     bg: 'bg-emerald-950/30',
     pill: 'bg-emerald-900/60 text-emerald-300 border-emerald-700',
   },
-  radiator: {
-    title: 'Radiator Core',
+  coolant_reservoir: {
+    title: 'Coolant Reservoir',
     icon: Flame,
     color: 'text-amber-400',
     border: 'border-amber-500/40',
     bg: 'bg-amber-950/30',
     pill: 'bg-amber-900/60 text-amber-300 border-amber-700',
+  },
+  fuse_box: {
+    title: 'Fuse Box',
+    icon: Cpu,
+    color: 'text-purple-400',
+    border: 'border-purple-500/40',
+    bg: 'bg-purple-950/30',
+    pill: 'bg-purple-900/60 text-purple-300 border-purple-700',
   },
 };
 
@@ -59,7 +67,8 @@ export default function ComponentDetectionResults({
   const totalDetections = summary.total_detections || 0;
   const engineBayCount = summary.class_counts?.engine_bay || 0;
   const batteryCount = summary.class_counts?.battery || 0;
-  const radiatorCount = summary.class_counts?.radiator || 0;
+  const coolantCount = summary.class_counts?.coolant_reservoir || 0;
+  const fuseBoxCount = summary.class_counts?.fuse_box || 0;
 
   return (
     <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-5 shadow-sm space-y-6">
@@ -105,7 +114,7 @@ export default function ComponentDetectionResults({
       </div>
 
       {/* Summary Scorecards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {/* Total Detected */}
         <div className="p-3 bg-slate-950/60 border border-slate-800 rounded-lg">
           <span className="text-[11px] text-slate-400 block font-medium">Total Detections</span>
@@ -120,7 +129,7 @@ export default function ComponentDetectionResults({
             <span className="w-2 h-2 rounded-full bg-cyan-400" />
           </div>
           <span className="text-xl font-black text-cyan-300 mt-0.5 block">{engineBayCount}</span>
-          <span className="text-[10px] text-slate-500">Compartment perimeter</span>
+          <span className="text-[10px] text-slate-500">Compartment</span>
         </div>
 
         {/* Battery */}
@@ -130,19 +139,27 @@ export default function ComponentDetectionResults({
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
           </div>
           <span className="text-xl font-black text-emerald-300 mt-0.5 block">{batteryCount}</span>
-          <span className="text-[10px] text-slate-500">Lead-acid / AGM unit</span>
+          <span className="text-[10px] text-slate-500">Primary power</span>
         </div>
 
-        {/* Radiator (Experimental) */}
-        <div className="p-3 bg-slate-950/60 border border-slate-800 rounded-lg relative overflow-hidden">
+        {/* Coolant Reservoir */}
+        <div className="p-3 bg-slate-950/60 border border-slate-800 rounded-lg">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] text-slate-400 font-medium">Radiator</span>
-            <span className="px-1 py-0.2 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded text-[9px] font-bold uppercase">
-              Exp
-            </span>
+            <span className="text-[11px] text-slate-400 font-medium">Coolant</span>
+            <span className="w-2 h-2 rounded-full bg-amber-400" />
           </div>
-          <span className="text-xl font-black text-amber-300 mt-0.5 block">{radiatorCount}</span>
-          <span className="text-[10px] text-amber-400/90 font-medium">Provisional detection</span>
+          <span className="text-xl font-black text-amber-300 mt-0.5 block">{coolantCount}</span>
+          <span className="text-[10px] text-slate-500">Reservoir tank</span>
+        </div>
+
+        {/* Fuse Box */}
+        <div className="p-3 bg-slate-950/60 border border-slate-800 rounded-lg">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] text-slate-400 font-medium">Fuse Box</span>
+            <span className="w-2 h-2 rounded-full bg-purple-400" />
+          </div>
+          <span className="text-xl font-black text-purple-300 mt-0.5 block">{fuseBoxCount}</span>
+          <span className="text-[10px] text-slate-500">Relay enclosure</span>
         </div>
       </div>
 
@@ -152,8 +169,8 @@ export default function ComponentDetectionResults({
           <Info className="w-6 h-6 text-slate-500 mx-auto" />
           <h4 className="text-sm font-semibold text-slate-300">No Target Components Identified</h4>
           <p className="text-xs text-slate-400 max-w-md mx-auto">
-            The model did not localize an engine bay, battery, or radiator exceeding the confidence cutoff.
-            Try lowering the confidence threshold or providing a closer, well-lit photo of the vehicle compartment.
+            Model 1 did not localize an engine bay, battery, coolant reservoir, or fuse box above the confidence cutoff.
+            Try lowering the confidence threshold or providing a closer, well-lit engine-bay photo.
           </p>
         </div>
       )}

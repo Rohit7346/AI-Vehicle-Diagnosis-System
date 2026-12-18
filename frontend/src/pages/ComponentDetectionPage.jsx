@@ -125,8 +125,8 @@ export default function ComponentDetectionPage({ systemHealth }) {
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1 max-w-2xl">
-            Locate key automotive subassemblies (engine bay, 12V battery, and radiator assembly) using the trained 
-            three-class object detection model.
+            Locate key automotive subassemblies (engine bay, 12V battery, coolant reservoir, and fuse box) using the
+            trained four-class Stage 4 YOLOv8 Nano model.
           </p>
         </div>
 
@@ -165,8 +165,8 @@ export default function ComponentDetectionPage({ systemHealth }) {
           <div className="space-y-1">
             <h4 className="font-bold text-amber-100 text-sm">Model Weights Checkpoint Missing</h4>
             <p className="text-amber-300">
-              The checkpoint <code className="text-amber-200 font-mono">ml/weights/component_detector_best.pt</code> was not detected 
-              by the backend service. Inference requests will return HTTP 503 until valid weights are present.
+              The Stage 4 component detector checkpoint is not loaded on the backend service.
+              Inference requests will return HTTP 503 until valid weights are available.
             </p>
           </div>
         </div>
@@ -245,16 +245,25 @@ export default function ComponentDetectionPage({ systemHealth }) {
               <div className="flex items-center justify-between p-2 bg-slate-950/60 rounded border border-slate-800/80">
                 <div className="flex items-center space-x-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
-                  <span className="font-medium text-slate-200">Class 2: Radiator</span>
+                  <span className="font-medium text-slate-200">Class 2: Coolant Reservoir</span>
                 </div>
-                <span className="text-[10px] bg-amber-950 text-amber-300 px-2 py-0.5 rounded border border-amber-800 font-bold uppercase tracking-wider">
-                  Experimental
+                <span className="text-[10px] bg-emerald-950 text-emerald-400 px-2 py-0.5 rounded border border-emerald-800 font-semibold">
+                  Enabled
+                </span>
+              </div>
+              <div className="flex items-center justify-between p-2 bg-slate-950/60 rounded border border-slate-800/80">
+                <div className="flex items-center space-x-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-purple-400" />
+                  <span className="font-medium text-slate-200">Class 3: Fuse Box</span>
+                </div>
+                <span className="text-[10px] bg-emerald-950 text-emerald-400 px-2 py-0.5 rounded border border-emerald-800 font-semibold">
+                  Enabled
                 </span>
               </div>
             </div>
             <p className="text-[11px] text-slate-400">
-              The radiator class is flagged as experimental due to limited exposed-core training representations.
-              All radiator detections must be confirmed by a human technician.
+              Component localization outputs spatial boundaries only. For two-stage battery terminal corrosion inspection,
+              open the Subsystem Diagnosis tab.
             </p>
           </div>
         </div>
@@ -307,7 +316,7 @@ export default function ComponentDetectionPage({ systemHealth }) {
               </div>
               <h4 className="text-sm font-medium text-slate-300">No Image Selected</h4>
               <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                Upload a vehicle photograph on the left to localize engine bay, battery, and radiator components in real time.
+                Upload a vehicle photograph on the left to localize engine bay, battery, coolant reservoir, and fuse box components.
               </p>
             </div>
           )}

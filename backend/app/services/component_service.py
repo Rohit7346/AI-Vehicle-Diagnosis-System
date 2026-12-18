@@ -44,12 +44,14 @@ class ComponentService:
         weights_exist = Path(settings.COMPONENT_MODEL_WEIGHTS).exists()
         is_loaded = self.detector.is_loaded if weights_exist else False
         named_policies = {
-            k: v for k, v in CLASS_POLICIES.items() if isinstance(k, str)
+            k: v
+            for k, v in CLASS_POLICIES.items()
+            if isinstance(k, str) and k in set(self.detector.class_names.values())
         }
         return {
             "model_name": settings.COMPONENT_MODEL_NAME,
             "version": settings.COMPONENT_MODEL_VERSION,
-            "weights_path": str(settings.COMPONENT_MODEL_WEIGHTS),
+            "checkpoint_id": settings.COMPONENT_MODEL_WEIGHTS.name,
             "weights_exist_on_disk": weights_exist,
             "loaded": is_loaded,
             "device": self.detector.device,
@@ -78,14 +80,7 @@ class ComponentService:
             ValueError: If image bytes cannot be decoded or verified.
             ModelWeightsNotFoundError: If model weights are missing or not initialized.
         """
-        # 1. Verify weights availability
-        if not self.detector.is_loaded:
-            raise ModelWeightsNotFoundError(
-                f"Component detector model weights '{settings.COMPONENT_MODEL_WEIGHTS}' not found or failed to load. "
-                "Ensure trained weights are placed at the target path."
-            )
-
-        # 2. Decode and validate image with PIL
+        # 1. Decode and validate image with PIL first
         try:
             image = Image.open(io.BytesIO(image_bytes))
             # Verify image integrity
@@ -95,6 +90,12 @@ class ComponentService:
             image_format = image.format or "JPEG"
         except Exception as exc:
             raise ValueError(f"Corrupt or invalid image payload: {str(exc)}") from exc
+
+        # 2. Verify weights availability (never reveal raw host path)
+        if not self.detector.is_loaded:
+            raise ModelWeightsNotFoundError(
+                "Component detector model weights are not found or failed to load."
+            )
 
         # 3. Execute inference via ComponentDetector
         raw_result = self.detector.detect_components(

@@ -25,6 +25,7 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 .ipynb_checkpoints/
+*.cache
 
 # Datasets (Strictly exclude raw & processed data; keep structure via .gitkeep & READMEs)
 data/raw/*
@@ -60,6 +61,12 @@ data/labels/test/*
 data/prototype_5class/images/
 data/prototype_5class/labels/
 !data/prototype_5class/data.yaml
+
+# Stage 5 Battery Defect Datasets (Exclude dataset images/labels/caches; retain reports/YAML)
+data/stage5_battery_defects/images/
+data/stage5_battery_defects/labels/
+data/stage5_battery_defects/audit_previews/
+data/stage5_battery_defects_staging/
 
 # Dataset Archives and Compressed Files
 *.zip

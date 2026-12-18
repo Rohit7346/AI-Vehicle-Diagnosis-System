@@ -1,0 +1,9 @@
+path: .
+train: images/train
+val: images/val
+test: images/test
+
+nc: 2
+names:
+  0: terminal_corrosion
+  1: casing_damage

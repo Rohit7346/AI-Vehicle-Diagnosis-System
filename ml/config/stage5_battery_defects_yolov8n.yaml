@@ -1,0 +1,58 @@
+# ==============================================================================
+# Stage 5 Battery Defect Detection Training Configuration (Model 2)
+# Target Dataset : data/stage5_battery_defects/data.yaml
+# Classes        : 0 = terminal_corrosion, 1 = casing_damage
+# Checkpoint Isolation: Outputs stored separately in runs/detect/stage5_battery_defects_yolov8n/
+# ==============================================================================
+
+data: data/stage5_battery_defects/data.yaml
+model: yolov8n.pt
+pretrained: true
+task: detect
+
+# Hardware & Conservative Memory Profile (4 GB VRAM RTX 3050 OR CPU Fallback)
+device: "0"                          # Override via `--device cpu` when running on CPU workstation
+imgsz: 640                           # Input crop resolution
+epochs: 100                          # Max epochs (patience=20 prevents overfitting on small defect datasets)
+batch: 2                             # Conservative batch size (4 GB VRAM safe; CPU RAM efficient)
+workers: 0                           # Windows stability & low RAM usage
+cpu_threads: 8                       # Applied only when `device: cpu`
+amp: false                           # Enabled ONLY after runtime CUDA AMP compatibility check passes
+amp_verify_before_enable: true       # Ignored automatically when `device: cpu`
+cache: false                         # Keep RAM footprint low
+seed: 42
+deterministic: true
+
+# Optimizer & Schedule
+optimizer: AdamW
+lr0: 0.001
+lrf: 0.01
+weight_decay: 0.0005
+warmup_epochs: 3.0
+patience: 20
+
+# Close-Up Battery Crop Augmentations (Preserves Fine Corrosion & Crack Texture)
+hsv_h: 0.015
+hsv_s: 0.5
+hsv_v: 0.4
+degrees: 10.0
+translate: 0.1
+scale: 0.3
+fliplr: 0.5
+mosaic: 0.5
+close_mosaic: 10
+
+# Pre-Flight Dataset Gatekeeper Thresholds
+min_train_images: 40
+min_val_images: 10
+min_boxes_per_class: 15
+
+# Output & Separate Checkpoints
+project: runs/detect
+name: stage5_battery_defects_yolov8n
+recommended_weights_sync: ml/weights/stage5_battery_defect_best.pt
+save: true
+save_period: 10
+val: true
+plots: true
+verbose: true

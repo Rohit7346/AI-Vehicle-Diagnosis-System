@@ -7,7 +7,8 @@ training on the verified Stage 4.0 dataset (`data/processed/stage4_0_four_class/
 Safety guarantees:
 - Read-only verification of Stage 4.0 dataset before training.
 - Never overwrites Stage 3 datasets, checkpoints, or `ml/weights/component_detector_best.pt`.
-- Verifies CUDA GPU and PyTorch CUDA compatibility before attempting GPU training.
+- Verifies CUDA GPU, torchvision CUDA ops, and PyTorch CUDA compatibility before GPU training.
+- Enables AMP (FP16) only after passing runtime CUDA AMP compatibility verification.
 - Supports `--dry-run` for zero-training pre-flight configuration & hardware inspection.
 """
 
@@ -31,11 +32,13 @@ EXPECTED_FOUR_CLASSES = {
 
 
 def inspect_environment() -> Dict[str, Any]:
-    """Inspects Python, PyTorch, Torchvision, Ultralytics, CUDA, and GPU state."""
+    """Inspects Python, PyTorch, Torchvision, Ultralytics, CUDA, GPU VRAM, and system RAM."""
+    import psutil
     import torch
     import torchvision
     import ultralytics
 
+    vm = psutil.virtual_memory()
     cuda_available = torch.cuda.is_available()
     gpus: List[Dict[str, Any]] = []
     if cuda_available:
@@ -61,7 +64,58 @@ def inspect_environment() -> Dict[str, Any]:
         "ultralytics_version": ultralytics.__version__,
         "cuda_available": cuda_available,
         "gpus": gpus,
+        "ram_total_gb": round(vm.total / (1024**3), 2),
+        "ram_available_gb": round(vm.available / (1024**3), 2),
     }
+
+
+def verify_cuda_amp_compatibility(device_str: str = "0") -> Tuple[bool, str]:
+    """
+    Verifies CUDA tensor ops, torchvision CUDA NMS support, and FP16 autocast + GradScaler
+    stability before allowing AMP training.
+    """
+    if device_str.lower() == "cpu":
+        return False, "CPU execution selected; CUDA AMP disabled."
+
+    import torch
+    import torchvision
+
+    if not torch.cuda.is_available():
+        return False, "torch.cuda.is_available() is False; AMP cannot be enabled."
+
+    try:
+        dev_idx = int(device_str.split(",")[0].replace("cuda:", ""))
+    except ValueError:
+        dev_idx = 0
+
+    try:
+        device = torch.device(f"cuda:{dev_idx}")
+        props = torch.cuda.get_device_properties(dev_idx)
+        if props.major < 7:
+            return False, f"GPU compute capability {props.major}.{props.minor} < 7.0; keeping FP32."
+
+        # Check torchvision CUDA op alignment (catches torch+cu124 paired with torchvision+cpu)
+        boxes = torch.tensor([[0.0, 0.0, 10.0, 10.0], [1.0, 1.0, 11.0, 11.0]], device=device)
+        scores = torch.tensor([0.9, 0.8], device=device)
+        _ = torchvision.ops.nms(boxes, scores, 0.5)
+
+        # Probe FP16 autocast + GradScaler forward/backward pass
+        layer = torch.nn.Conv2d(3, 8, kernel_size=3, padding=1).to(device)
+        opt = torch.optim.AdamW(layer.parameters(), lr=1e-3)
+        scaler = torch.amp.GradScaler("cuda")
+        x = torch.randn(2, 3, 64, 64, device=device)
+        opt.zero_grad(set_to_none=True)
+        with torch.amp.autocast("cuda", dtype=torch.float16):
+            loss = layer(x).square().mean()
+        if not torch.isfinite(loss):
+            return False, "Non-finite loss during FP16 AMP probe; falling back to FP32."
+        scaler.scale(loss).backward()
+        scaler.step(opt)
+        scaler.update()
+        torch.cuda.synchronize(device)
+        return True, f"Verified FP16 autocast, GradScaler, and torchvision CUDA NMS on {props.name} (sm_{props.major}{props.minor})."
+    except Exception as exc:
+        return False, f"CUDA/AMP compatibility probe failed ({exc}); keeping AMP disabled (FP32)."
 
 
 def verify_stage4_dataset(dataset_yaml_path: Path) -> Tuple[bool, Dict[str, Any]]:
@@ -171,6 +225,24 @@ def resolve_path(raw: str | Path) -> Path:
     return p if p.is_absolute() else (PROJECT_ROOT / p).resolve()
 
 
+def write_runtime_dataset_yaml(dataset_yaml_path: Path, target_dir: Path) -> Path:
+    """
+    Writes an ephemeral YAML with an absolute `path:` for Ultralytics so a relative
+    `path: .` inside the read-only dataset YAML resolves cleanly regardless of CWD
+    without ever modifying `data/processed/stage4_0_four_class/data.yaml`.
+    """
+    with open(dataset_yaml_path, "r", encoding="utf-8") as f:
+        data_cfg = dict(yaml.safe_load(f))
+    raw_base = data_cfg.get("path", ".")
+    base_dir = Path(raw_base) if Path(raw_base).is_absolute() else (dataset_yaml_path.parent / raw_base).resolve()
+    data_cfg["path"] = str(base_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    out_yaml = target_dir / "runtime_stage4_data.yaml"
+    with open(out_yaml, "w", encoding="utf-8") as f:
+        yaml.safe_dump(data_cfg, f, sort_keys=False)
+    return out_yaml
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Stage 4.1 YOLOv8n Four-Class Component Training")
     parser.add_argument(
@@ -186,8 +258,14 @@ def main() -> int:
         help="Optional override path to Stage 4.0 data.yaml",
     )
     parser.add_argument("--device", type=str, default=None, help="Override compute device (e.g. '0' or 'cpu')")
-    parser.add_argument("--batch", type=int, default=None, help="Override batch size")
-    parser.add_argument("--epochs", type=int, default=None, help="Override epoch count")
+    parser.add_argument("--batch", type=int, default=None, help="Override batch size (default in config: 2)")
+    parser.add_argument("--epochs", type=int, default=None, help="Override epoch count (default in config: 100)")
+    parser.add_argument(
+        "--amp",
+        choices=["auto", "true", "false"],
+        default="auto",
+        help="AMP mode: 'auto' enables AMP only if runtime CUDA compatibility verification passes",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Verify environment, dataset, and config without training")
     parser.add_argument(
         "--overwrite",
@@ -204,12 +282,27 @@ def main() -> int:
     ds_ok, ds_info = verify_stage4_dataset(data_yaml)
 
     target_device = str(args.device if args.device is not None else cfg.get("device", "0"))
-    target_batch = int(args.batch if args.batch is not None else cfg.get("batch", 4))
+    target_batch = int(args.batch if args.batch is not None else cfg.get("batch", 2))
     target_epochs = int(args.epochs if args.epochs is not None else cfg.get("epochs", 100))
+    cpu_threads = cfg.get("cpu_threads")
+    if target_device.lower() == "cpu" and cpu_threads:
+        import torch
+        torch.set_num_threads(int(cpu_threads))
     project_dir = resolve_path(cfg.get("project", "runs/detect"))
     run_name = str(cfg.get("name", "stage4_1_yolov8n"))
     run_dir = project_dir / run_name
     existing_best = run_dir / "weights" / "best.pt"
+
+    if args.amp == "false":
+        amp_enabled, amp_reason = False, "Explicitly disabled via --amp false."
+    elif args.amp == "true":
+        amp_ok, amp_reason = verify_cuda_amp_compatibility(target_device)
+        amp_enabled = amp_ok
+    elif cfg.get("amp_verify_before_enable", True):
+        amp_enabled, amp_reason = verify_cuda_amp_compatibility(target_device)
+    else:
+        amp_enabled = bool(cfg.get("amp", False))
+        amp_reason = f"Set directly from config (amp={amp_enabled})."
 
     print("=" * 72)
     print(" Stage 4.1 YOLOv8n Training Pre-Flight Check")
@@ -221,9 +314,12 @@ def main() -> int:
     print(f" Epochs / Batch    : {target_epochs} / {target_batch}")
     print(f" Optimizer / Workers: {cfg.get('optimizer', 'AdamW')} / {cfg.get('workers', 0)}")
     print(f" Seed / Deterministic: {cfg.get('seed', 42)} / {cfg.get('deterministic', True)}")
-    print(f" AMP / Target Dev  : {cfg.get('amp', True)} / {target_device}")
+    print(f" Target Device     : {target_device}")
+    print(f" AMP Resolved      : {amp_enabled} ({amp_reason})")
     print(f" Python / PyTorch  : {env['python_version']} / {env['torch_version']}")
+    print(f" Torchvision / YOLO: {env['torchvision_version']} / {env['ultralytics_version']}")
     print(f" CUDA Compiled     : {env['torch_cuda_version']} (available={env['cuda_available']})")
+    print(f" System RAM        : {env['ram_available_gb']} GB free / {env['ram_total_gb']} GB total")
     if env["gpus"]:
         for g in env["gpus"]:
             print(f" GPU[{g['index']}]            : {g['name']} ({g['total_vram_mb']} MB total, {g['free_vram_mb']} MB free)")
@@ -253,8 +349,7 @@ def main() -> int:
         if target_device != "cpu" and not env["cuda_available"]:
             print(
                 "[WARNING] Target config requests CUDA device '0', but CUDA is not available in the current "
-                "PyTorch/hardware environment. Install CUDA PyTorch on an RTX 3050 machine, or pass `--device cpu` "
-                "for slow CPU fallback.",
+                "PyTorch/hardware environment.",
                 file=sys.stderr,
             )
         return 0
@@ -262,23 +357,24 @@ def main() -> int:
     if target_device != "cpu" and not env["cuda_available"]:
         print(
             "[ABORT] GPU device requested ('%s'), but torch.cuda.is_available() is False (PyTorch %s). "
-            "Do NOT start unintended CPU training silently. Run on an RTX 3050 workstation with CUDA-enabled PyTorch, "
-            "or pass `--device cpu` explicitly." % (target_device, env["torch_version"]),
+            "Run on a workstation with CUDA-enabled PyTorch and GPU, or pass `--device cpu` explicitly."
+            % (target_device, env["torch_version"]),
             file=sys.stderr,
         )
         return 1
 
     from ultralytics import YOLO
 
+    runtime_data_yaml = write_runtime_dataset_yaml(data_yaml, PROJECT_ROOT / "temp")
     model = YOLO(str(cfg.get("model", "yolov8n.pt")))
     model.train(
-        data=str(data_yaml),
+        data=str(runtime_data_yaml),
         epochs=target_epochs,
         batch=target_batch,
         imgsz=int(cfg.get("imgsz", 640)),
         device=target_device,
         workers=int(cfg.get("workers", 0)),
-        amp=bool(cfg.get("amp", True)),
+        amp=amp_enabled,
         seed=int(cfg.get("seed", 42)),
         deterministic=bool(cfg.get("deterministic", True)),
         optimizer=str(cfg.get("optimizer", "AdamW")),
@@ -296,6 +392,7 @@ def main() -> int:
         fliplr=float(cfg.get("fliplr", 0.5)),
         mosaic=float(cfg.get("mosaic", 1.0)),
         close_mosaic=int(cfg.get("close_mosaic", 10)),
+        cache=bool(cfg.get("cache", False)),
         project=str(project_dir),
         name=run_name,
         exist_ok=True,

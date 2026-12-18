@@ -3,7 +3,7 @@ import { CheckCircle2, AlertTriangle, Cpu, Terminal } from 'lucide-react';
 
 export default function SystemStatus({ healthData, onRefresh }) {
   const compModel = healthData?.models?.component_detector;
-  const faultModel = healthData?.models?.fault_detector;
+  const batteryDefectModel = healthData?.models?.battery_defect_detector;
   const sys = healthData?.system;
 
   return (
@@ -59,19 +59,19 @@ export default function SystemStatus({ healthData, onRefresh }) {
           </div>
         </div>
 
-        {/* Visible Fault Detector Weights */}
+        {/* Model 2 Battery Defect Weights */}
         <div className="p-3.5 bg-slate-900/60 rounded-lg border border-slate-800/80">
-          <span className="text-xs text-slate-400 block mb-1">Fault Weights</span>
+          <span className="text-xs text-slate-400 block mb-1">Battery Defect Weights</span>
           <div className="flex items-center space-x-1.5">
-            {faultModel?.loaded ? (
+            {batteryDefectModel?.loaded ? (
               <>
                 <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                <span className="text-xs text-emerald-400 font-medium">Loaded</span>
+                <span className="text-xs text-emerald-400 font-medium">Loaded (Model 2)</span>
               </>
             ) : (
               <>
                 <AlertTriangle className="w-4 h-4 text-amber-400" />
-                <span className="text-xs text-amber-400 font-medium">Pending Training</span>
+                <span className="text-xs text-amber-400 font-medium">Unavailable</span>
               </>
             )}
           </div>

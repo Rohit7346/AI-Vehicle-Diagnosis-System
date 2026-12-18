@@ -82,8 +82,8 @@ async def detect_vehicle_components(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
                 "error": "Component detector weights uninitialized or not found on disk.",
-                "message": str(exc),
-                "action_required": "Ensure trained weights exist at 'ml/weights/component_detector_best.pt'.",
+                "message": "Component detector model weights are missing or uninitialized.",
+                "action_required": "Ensure the Stage 4 component detector checkpoint is available on the backend.",
             },
         )
     except ValueError as exc:

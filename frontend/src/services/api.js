@@ -64,7 +64,7 @@ function parseApiError(error) {
     actionRequired = actionRequired || 'Review server console logs for PyTorch/CUDA runtime errors.';
   } else if (status === 503) {
     errorMessage = errorMessage || 'Model weights are uninitialized or not found on disk.';
-    actionRequired = actionRequired || 'Ensure ml/weights/component_detector_best.pt exists.';
+    actionRequired = actionRequired || 'Ensure Stage 4 and Stage 5 trained checkpoints are active on the backend.';
   }
 
   return {
@@ -164,6 +164,84 @@ export const apiService = {
         success: true,
         data,
       };
+    } catch (error) {
+      const parsed = parseApiError(error);
+      return {
+        success: false,
+        status: parsed.status,
+        error: parsed.error,
+        actionRequired: parsed.actionRequired,
+        details: parsed.details,
+      };
+    }
+  },
+
+  /**
+   * Retrieves two-stage Model 1 + Model 2 inspection readiness and defaults.
+   * Path: GET /api/v1/inspect/status
+   */
+  async getInspectionStatus() {
+    try {
+      const response = await apiClient.get('/inspect/status');
+      return { success: true, data: response.data };
+    } catch (error) {
+      const parsed = parseApiError(error);
+      return {
+        success: false,
+        status: parsed.status,
+        error: parsed.error,
+        actionRequired: parsed.actionRequired,
+        details: parsed.details,
+      };
+    }
+  },
+
+  /**
+   * Submits a vehicle inspection image for two-stage Model 1 (components) + Model 2 (terminal_corrosion).
+   * Path: POST /api/v1/inspect/vehicle
+   */
+  async inspectVehicleImage(
+    file,
+    componentConfidence = 0.25,
+    defectConfidence = 0.20,
+    onUploadProgress = null,
+  ) {
+    if (!file) {
+      return {
+        success: false,
+        status: 400,
+        error: 'No image file provided for vehicle inspection.',
+        actionRequired: 'Select a JPEG, PNG, or WEBP vehicle image before running inspection.',
+      };
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    if (componentConfidence !== undefined && componentConfidence !== null) {
+      formData.append('component_confidence', componentConfidence.toString());
+    }
+    if (defectConfidence !== undefined && defectConfidence !== null) {
+      formData.append('defect_confidence', defectConfidence.toString());
+    }
+
+    try {
+      const response = await apiClient.post('/inspect/vehicle', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+        onUploadProgress: (progressEvent) => {
+          if (typeof onUploadProgress === 'function' && progressEvent.total) {
+            const pct = Math.min(100, Math.round((progressEvent.loaded * 100) / progressEvent.total));
+            onUploadProgress(pct);
+          }
+        },
+      });
+
+      const data = response.data;
+      if (!data || typeof data !== 'object' || !data.inspection_id || !Array.isArray(data.components)) {
+        throw new Error('Malformed inspection response received from backend.');
+      }
+      return { success: true, data };
     } catch (error) {
       const parsed = parseApiError(error);
       return {
