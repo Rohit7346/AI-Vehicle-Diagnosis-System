@@ -66,6 +66,7 @@ export default function DetectionViewer({
   imageDimensions,
   detections = [],
   defects = [],
+  showComponentToggles = true,
   showDefectToggle = false,
   hoveredId = null,
   onHoverDetection = () => {},
@@ -145,13 +146,18 @@ export default function DetectionViewer({
           <Layers className="w-4 h-4 text-blue-400" />
           <span className="font-semibold text-slate-200">Interactive Visual Inspection</span>
           <span className="text-[11px] text-slate-400">
-            ({filteredDetections.length} components{showDefectToggle || defects.length > 0 ? `, ${filteredDefects.length} defects` : ''})
+            ({showComponentToggles ? `${filteredDetections.length} components` : ''}
+            {showComponentToggles && (showDefectToggle || defects.length > 0) ? ', ' : ''}
+            {showDefectToggle || defects.length > 0 ? `${filteredDefects.length} defects` : ''})
           </span>
         </div>
 
         {/* Visibility Toggles */}
         <div className="flex items-center flex-wrap gap-2">
-          {[...COMPONENT_ORDER, ...(showDefectToggle || defects.length > 0 ? ['terminal_corrosion'] : [])].map((clsName) => {
+          {[
+            ...(showComponentToggles ? COMPONENT_ORDER : []),
+            ...(showDefectToggle || defects.length > 0 ? ['terminal_corrosion'] : []),
+          ].map((clsName) => {
             const theme = CLASS_THEMES[clsName] || DEFAULT_THEME;
             const isVisible = visibleClasses[clsName] !== false;
             const count =
@@ -424,22 +430,26 @@ export default function DetectionViewer({
       {/* Viewer Footer Legend */}
       <div className="px-4 py-2 bg-slate-900/90 border-t border-slate-800 flex flex-wrap items-center justify-between text-[11px] text-slate-400 gap-2">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="flex items-center space-x-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-cyan-500/30 border border-cyan-500" />
-            <span>Engine Bay</span>
-          </span>
-          <span className="flex items-center space-x-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/30 border border-emerald-500" />
-            <span>Battery</span>
-          </span>
-          <span className="flex items-center space-x-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-amber-500/30 border border-amber-500" />
-            <span>Coolant Reservoir</span>
-          </span>
-          <span className="flex items-center space-x-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm bg-purple-500/30 border border-purple-500" />
-            <span>Fuse Box</span>
-          </span>
+          {showComponentToggles && (
+            <>
+              <span className="flex items-center space-x-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-cyan-500/30 border border-cyan-500" />
+                <span>Engine Bay</span>
+              </span>
+              <span className="flex items-center space-x-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/30 border border-emerald-500" />
+                <span>Battery</span>
+              </span>
+              <span className="flex items-center space-x-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-amber-500/30 border border-amber-500" />
+                <span>Coolant Reservoir</span>
+              </span>
+              <span className="flex items-center space-x-1.5">
+                <span className="w-2.5 h-2.5 rounded-sm bg-purple-500/30 border border-purple-500" />
+                <span>Fuse Box</span>
+              </span>
+            </>
+          )}
           {(showDefectToggle || defects.length > 0) && (
             <span className="flex items-center space-x-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-rose-500/30 border border-rose-500 border-dashed" />

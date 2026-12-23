@@ -7,6 +7,7 @@ Orchestrates singleton Model 1 (4-class component detector) + safe battery crop 
 
 import io
 import logging
+import time
 from typing import Any, Dict, List, Optional
 import uuid
 from PIL import Image
@@ -19,6 +20,7 @@ from backend.app.schemas.component_detection import (
 )
 from backend.app.schemas.vehicle_inspection import (
     BatteryCropMetadata,
+    BatteryInspectionResponse,
     DetectedDefectItem,
     InferenceStatusInfo,
     InspectedComponentItem,
@@ -210,6 +212,112 @@ class VehicleInspectionService:
             disclaimer=(
                 "Prototype visual inspection only (Stage 4 components + Stage 5 terminal_corrosion on synthetic-heavy training data). "
                 "Does not assess internal cell health, state-of-charge, or non-visual electrical faults."
+            ),
+        )
+
+    def inspect_battery_photo(
+        self,
+        image_bytes: bytes,
+        confidence_override: Optional[float] = None,
+    ) -> BatteryInspectionResponse:
+        """Runs Stage 5 terminal_corrosion detection directly on a separate battery photo using singleton Model 2."""
+        t_start = time.perf_counter()
+
+        try:
+            with Image.open(io.BytesIO(image_bytes)) as verified:
+                verified.verify()
+            with Image.open(io.BytesIO(image_bytes)) as opened:
+                image_format = opened.format or "JPEG"
+                rgb_image = opened.convert("RGB")
+        except Exception as exc:
+            raise ValueError(f"Invalid or corrupted image file: {exc}") from exc
+
+        img_w, img_h = rgb_image.size
+        if img_w <= 0 or img_h <= 0:
+            raise ValueError(f"Invalid image dimensions: {img_w}x{img_h}")
+
+        defect_detector = self.pipeline.defect_detector
+        if not getattr(defect_detector, "is_loaded", False):
+            raise ModelWeightsNotFoundError("Model 2 battery defect detector weights are not loaded or unavailable.")
+
+        conf_thresh = (
+            settings.BATTERY_DEFECT_CONFIDENCE_THRESHOLD
+            if confidence_override is None
+            else float(confidence_override)
+        )
+
+        raw_defects = defect_detector.predict(rgb_image, confidence=conf_thresh)
+        visible_defects: List[DetectedDefectItem] = []
+
+        for idx, d in enumerate(raw_defects):
+            cls_id = int(d.get("class_id", 0))
+            cls_name = str(d.get("class", "terminal_corrosion"))
+            if cls_id != 0 or cls_name != "terminal_corrosion":
+                continue
+            conf_score = round(float(d.get("confidence", 0.0)), 4)
+            if conf_score < conf_thresh:
+                continue
+
+            coords = [float(v) for v in d.get("bounding_box", [])]
+            if len(coords) != 4:
+                continue
+            x1 = round(max(0.0, min(float(img_w), coords[0])), 2)
+            y1 = round(max(0.0, min(float(img_h), coords[1])), 2)
+            x2 = round(max(0.0, min(float(img_w), coords[2])), 2)
+            y2 = round(max(0.0, min(float(img_h), coords[3])), 2)
+
+            visible_defects.append(
+                DetectedDefectItem(
+                    defect_id=f"bat_def_{idx + 1}",
+                    battery_component_id="selected_battery",
+                    class_id=0,
+                    name="terminal_corrosion",
+                    confidence=conf_score,
+                    bbox=[x1, y1, x2, y2],
+                    crop_bbox=[x1, y1, x2, y2],
+                    box_normalized=BoundingBoxNormalized(
+                        x_min=round(x1 / img_w, 4) if img_w else 0.0,
+                        y_min=round(y1 / img_h, 4) if img_h else 0.0,
+                        x_max=round(x2 / img_w, 4) if img_w else 0.0,
+                        y_max=round(y2 / img_h, 4) if img_h else 0.0,
+                    ),
+                )
+            )
+
+        visible_defects.sort(key=lambda item: item.confidence, reverse=True)
+        corrosion_detected = len(visible_defects) > 0
+        if corrosion_detected:
+            status_label = "Suspected terminal corrosion detected."
+            recommendation = (
+                "Suspected terminal corrosion detected. Physically inspect battery posts and cable clamps, "
+                "disconnect terminals safely before cleaning buildup, and check connections."
+            )
+        else:
+            status_label = "No visible terminal corrosion detected."
+            recommendation = (
+                "No visible terminal corrosion detected in this photograph. "
+                "Continue periodic visual checks; internal battery health cannot be verified visually."
+            )
+
+        latency_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
+        return BatteryInspectionResponse(
+            inspection_id=f"bat_{uuid.uuid4().hex[:12]}",
+            status="completed",
+            model_name=settings.BATTERY_DEFECT_MODEL_NAME,
+            model_version=settings.BATTERY_DEFECT_MODEL_VERSION,
+            device=str(getattr(defect_detector, "device", "cpu")),
+            inference_latency_ms=latency_ms,
+            confidence_threshold=conf_thresh,
+            iou_threshold=float(getattr(defect_detector, "iou_threshold", settings.BATTERY_DEFECT_IOU_THRESHOLD)),
+            imgsz=int(getattr(defect_detector, "imgsz", settings.BATTERY_DEFECT_IMGSZ)),
+            image=ImageDimensions(width=img_w, height=img_h, format=image_format),
+            corrosion_detected=corrosion_detected,
+            status_label=status_label,
+            visible_defects=visible_defects,
+            recommendation=recommendation,
+            disclaimer=(
+                "Screens visible battery terminal corrosion only (class 0: terminal_corrosion). "
+                "Does not classify casing damage or detect hidden internal battery faults."
             ),
         )
 

@@ -15,6 +15,7 @@ from .component_detection import (
 
 from .vehicle_inspection import (
     BatteryCropMetadata,
+    BatteryInspectionResponse,
     DetectedDefectItem,
     InferenceStatusInfo,
     InspectedComponentItem,

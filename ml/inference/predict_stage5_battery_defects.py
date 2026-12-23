@@ -152,8 +152,9 @@ class BatteryDefectDetector(BaseVehicleDetector):
             raise ValueError(f"Confidence threshold must be in [0, 1], got {thresh}")
 
         try:
+            # Pass PIL RGB image directly so Ultralytics handles RGB->BGR conversion consistently.
             results = self.model.predict(
-                source=np.array(rgb),
+                source=rgb,
                 conf=thresh,
                 iou=self.iou_threshold,
                 imgsz=self.imgsz,

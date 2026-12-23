@@ -254,3 +254,118 @@ def test_inspect_vehicle_validation_missing_weights_and_inference_error(monkeypa
     r_500 = client.post("/api/v1/inspect/vehicle", files={"file": ("ok.jpg", _make_jpeg_bytes(), "image/jpeg")})
     assert r_500.status_code == 500
     assert "C:\\secret" not in r_500.text
+
+
+def test_inspect_battery_photo_clean_corroded_and_validation(monkeypatch):
+    """Verify Stage 2 standalone /api/v1/inspect/battery reuses singleton Model 2 and validates cleanly."""
+    clean_bat = Path("data/processed/stage4_0_four_class/test/images/s4_bat_0149.jpg")
+    assert clean_bat.exists()
+
+    # Record initial singleton model identity to verify zero duplicate model loading
+    initial_model_id = id(vehicle_inspection_service.pipeline.defect_detector.model)
+
+    res_clean = client.post(
+        "/api/v1/inspect/battery",
+        files={"file": (clean_bat.name, clean_bat.read_bytes(), "image/jpeg")},
+    )
+    assert res_clean.status_code == 200
+    dc = res_clean.json()
+    assert dc["inspection_id"].startswith("bat_")
+    assert dc["corrosion_detected"] is False
+    assert dc["status_label"] == "No visible terminal corrosion detected."
+    assert dc["visible_defects"] == []
+    assert "internal battery health cannot be verified visually" in dc["recommendation"].lower()
+    assert "casing damage" in dc["disclaimer"].lower()
+    assert id(vehicle_inspection_service.pipeline.defect_detector.model) == initial_model_id
+
+    # Corroded Stage 5 battery image when present locally
+    corr_bat = Path("data/stage5_battery_defects_staging/images/test/s5_corr_gen_04a8da0fc6_01.jpg")
+    if corr_bat.is_file():
+        res_corr = client.post(
+            "/api/v1/inspect/battery",
+            files={"file": (corr_bat.name, corr_bat.read_bytes(), "image/jpeg")},
+        )
+        assert res_corr.status_code == 200
+        dk = res_corr.json()
+        assert dk["corrosion_detected"] is True
+        assert dk["status_label"] == "Suspected terminal corrosion detected."
+        assert len(dk["visible_defects"]) >= 1
+        d0 = dk["visible_defects"][0]
+        assert d0["name"] == "terminal_corrosion"
+        assert d0["class_id"] == 0
+        assert 0.20 <= d0["confidence"] <= 1.0
+        assert 0 <= d0["bbox"][0] <= d0["bbox"][2] <= dk["image"]["width"]
+        assert 0 <= d0["bbox"][1] <= d0["bbox"][3] <= dk["image"]["height"]
+
+    # Validation checks on /api/v1/inspect/battery
+    assert client.post("/api/v1/inspect/battery", files={"file": ("x.txt", b"bad", "text/plain")}).status_code == 400
+    assert client.post("/api/v1/inspect/battery", files={"file": ("e.jpg", b"", "image/jpeg")}).status_code == 400
+    assert client.post("/api/v1/inspect/battery", files={"file": ("bad.jpg", b"notjpeg", "image/jpeg")}).status_code == 400
+    assert (
+        client.post(
+            "/api/v1/inspect/battery",
+            files={"file": ("ok.jpg", _make_jpeg_bytes(), "image/jpeg")},
+            data={"confidence_threshold": 0.0},
+        ).status_code
+        == 400
+    )
+
+    # Missing Model 2 weights -> HTTP 503
+    class UnloadedDefPipe:
+        defect_detector = type("Unloaded", (), {"is_loaded": False})()
+
+    monkeypatch.setattr(vehicle_inspection_service, "_pipeline", UnloadedDefPipe())
+    r_503 = client.post("/api/v1/inspect/battery", files={"file": ("ok.jpg", _make_jpeg_bytes(), "image/jpeg")})
+    assert r_503.status_code == 503
+
+
+def test_inspect_battery_photo_sensitivity_override_and_default_preserved():
+    """Verify production default remains 0.20 while optional 0.15 sensitivity captures borderline corrosion without false positives on clean batteries."""
+    assert settings.BATTERY_DEFECT_CONFIDENCE_THRESHOLD == 0.20
+
+    clean_bat = Path("data/processed/stage4_0_four_class/test/images/s4_bat_0149.jpg")
+    assert clean_bat.exists()
+
+    # Default omits confidence_threshold -> uses 0.20 and remains clean
+    r_std_clean = client.post(
+        "/api/v1/inspect/battery",
+        files={"file": (clean_bat.name, clean_bat.read_bytes(), "image/jpeg")},
+    )
+    assert r_std_clean.status_code == 200
+    assert r_std_clean.json()["confidence_threshold"] == 0.20
+    assert r_std_clean.json()["corrosion_detected"] is False
+
+    # 0.15 presentation sensitivity remains clean on s4_bat_0149.jpg (0 false positives)
+    r_demo_clean = client.post(
+        "/api/v1/inspect/battery",
+        files={"file": (clean_bat.name, clean_bat.read_bytes(), "image/jpeg")},
+        data={"confidence_threshold": "0.15"},
+    )
+    assert r_demo_clean.status_code == 200
+    assert r_demo_clean.json()["confidence_threshold"] == 0.15
+    assert r_demo_clean.json()["corrosion_detected"] is False
+    assert r_demo_clean.json()["visible_defects"] == []
+
+    # Borderline image (generated-189bad223d-8 / s5_corr_gen_189bad223d_09.jpg): missed at 0.20, detected at 0.15
+    borderline = Path("data/stage5_battery_defects_staging/images/train/s5_corr_gen_189bad223d_09.jpg")
+    if borderline.is_file():
+        r_std_border = client.post(
+            "/api/v1/inspect/battery",
+            files={"file": (borderline.name, borderline.read_bytes(), "image/jpeg")},
+        )
+        assert r_std_border.status_code == 200
+        assert r_std_border.json()["confidence_threshold"] == 0.20
+        assert r_std_border.json()["corrosion_detected"] is False
+
+        r_demo_border = client.post(
+            "/api/v1/inspect/battery",
+            files={"file": (borderline.name, borderline.read_bytes(), "image/jpeg")},
+            data={"confidence_threshold": "0.15"},
+        )
+        assert r_demo_border.status_code == 200
+        d_demo = r_demo_border.json()
+        assert d_demo["confidence_threshold"] == 0.15
+        assert d_demo["corrosion_detected"] is True
+        assert len(d_demo["visible_defects"]) == 1
+        assert d_demo["visible_defects"][0]["name"] == "terminal_corrosion"
+        assert 0.15 <= d_demo["visible_defects"][0]["confidence"] < 0.20

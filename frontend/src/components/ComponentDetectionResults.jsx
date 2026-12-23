@@ -51,6 +51,7 @@ export default function ComponentDetectionResults({
   onHoverDetection = () => {},
   selectedId = null,
   onSelectDetection = () => {},
+  onSelectBatteryForStage2 = null,
 }) {
   if (!result) return null;
 
@@ -129,7 +130,9 @@ export default function ComponentDetectionResults({
             <span className="w-2 h-2 rounded-full bg-cyan-400" />
           </div>
           <span className="text-xl font-black text-cyan-300 mt-0.5 block">{engineBayCount}</span>
-          <span className="text-[10px] text-slate-500">Compartment</span>
+          <span className="text-[10px] text-slate-500">
+            {engineBayCount > 0 ? 'Detected' : 'Not detected'}
+          </span>
         </div>
 
         {/* Battery */}
@@ -139,7 +142,9 @@ export default function ComponentDetectionResults({
             <span className="w-2 h-2 rounded-full bg-emerald-400" />
           </div>
           <span className="text-xl font-black text-emerald-300 mt-0.5 block">{batteryCount}</span>
-          <span className="text-[10px] text-slate-500">Primary power</span>
+          <span className={`text-[10px] ${batteryCount > 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
+            {batteryCount > 0 ? 'Ready for Stage 2' : 'Not detected'}
+          </span>
         </div>
 
         {/* Coolant Reservoir */}
@@ -149,7 +154,9 @@ export default function ComponentDetectionResults({
             <span className="w-2 h-2 rounded-full bg-amber-400" />
           </div>
           <span className="text-xl font-black text-amber-300 mt-0.5 block">{coolantCount}</span>
-          <span className="text-[10px] text-slate-500">Reservoir tank</span>
+          <span className="text-[10px] text-slate-500">
+            {coolantCount > 0 ? 'Detected' : 'Not detected'}
+          </span>
         </div>
 
         {/* Fuse Box */}
@@ -159,7 +166,9 @@ export default function ComponentDetectionResults({
             <span className="w-2 h-2 rounded-full bg-purple-400" />
           </div>
           <span className="text-xl font-black text-purple-300 mt-0.5 block">{fuseBoxCount}</span>
-          <span className="text-[10px] text-slate-500">Relay enclosure</span>
+          <span className="text-[10px] text-slate-500">
+            {fuseBoxCount > 0 ? 'Detected' : 'Not detected'}
+          </span>
         </div>
       </div>
 
@@ -278,6 +287,22 @@ export default function ComponentDetectionResults({
                       </div>
                     </div>
                   )}
+
+                  {/* Stage 2 Action Trigger on Detected Battery */}
+                  {det.class_name === 'battery' && onSelectBatteryForStage2 && (
+                    <div className="mt-3 pt-2.5 border-t border-slate-800/80 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectBatteryForStage2(det);
+                        }}
+                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold transition shadow shadow-emerald-600/20"
+                      >
+                        Select 12V Battery for Stage 2 Inspection &rarr;
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -296,8 +321,8 @@ export default function ComponentDetectionResults({
         </p>
         <div className="pt-1 border-t border-blue-900/40 text-[10px] text-slate-400 flex flex-wrap gap-x-4 gap-y-1">
           <span>&bull; Component presence &ne; component health</span>
-          <span>&bull; Fault classification model is not yet available</span>
-          <span>&bull; Radiator detections require manual confirmation</span>
+          <span>&bull; Stage 1 covers 4 component classes (YOLOv8n)</span>
+          <span>&bull; Select detected 12V Battery to launch Stage 2 terminal corrosion screening</span>
         </div>
       </div>
     </div>

@@ -255,6 +255,56 @@ export const apiService = {
   },
 
   /**
+   * Submits a separately captured/uploaded battery photo directly to Stage 5 terminal_corrosion model.
+   * Path: POST /api/v1/inspect/battery
+   */
+  async inspectBatteryPhoto(file, confidenceThreshold = 0.20, onUploadProgress = null) {
+    if (!file) {
+      return {
+        success: false,
+        status: 400,
+        error: 'No battery photograph provided for inspection.',
+        actionRequired: 'Capture or upload a JPEG, PNG, or WEBP battery image before inspecting.',
+      };
+    }
+
+    const formData = new FormData();
+    formData.append('file', file);
+    if (confidenceThreshold !== undefined && confidenceThreshold !== null) {
+      formData.append('confidence_threshold', confidenceThreshold.toString());
+    }
+
+    try {
+      const response = await apiClient.post('/inspect/battery', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+        onUploadProgress: (progressEvent) => {
+          if (typeof onUploadProgress === 'function' && progressEvent.total) {
+            const pct = Math.min(100, Math.round((progressEvent.loaded * 100) / progressEvent.total));
+            onUploadProgress(pct);
+          }
+        },
+      });
+
+      const data = response.data;
+      if (!data || typeof data !== 'object' || !data.inspection_id || !Array.isArray(data.visible_defects)) {
+        throw new Error('Malformed battery inspection response received from backend.');
+      }
+      return { success: true, data };
+    } catch (error) {
+      const parsed = parseApiError(error);
+      return {
+        success: false,
+        status: parsed.status,
+        error: parsed.error,
+        actionRequired: parsed.actionRequired,
+        details: parsed.details,
+      };
+    }
+  },
+
+  /**
    * Backward-compatible end-to-end diagnostic pipeline endpoint.
    * Path: POST /api/v1/diagnose/image
    */

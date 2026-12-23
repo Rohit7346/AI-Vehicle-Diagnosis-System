@@ -92,3 +92,25 @@ class VehicleInspectionResponse(BaseModel):
     summary: InspectionSummary
     recommendation: str
     disclaimer: str
+
+
+class BatteryInspectionResponse(BaseModel):
+    """Structured Stage 5 response for a separately uploaded/captured battery photo."""
+
+    inspection_id: str
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    status: str = Field("completed", description="High-level API execution status")
+    model_name: str
+    model_version: str
+    device: str
+    inference_latency_ms: float = Field(..., ge=0.0)
+    confidence_threshold: float
+    iou_threshold: float
+    imgsz: int
+    image: ImageDimensions
+    corrosion_detected: bool
+    status_label: str
+    visible_defects: List[DetectedDefectItem] = Field(default_factory=list)
+    recommendation: str
+    disclaimer: str
+
